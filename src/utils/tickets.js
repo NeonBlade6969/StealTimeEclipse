@@ -12,7 +12,9 @@ const config = require('../config');
 const TICKETS_FILE = 'tickets.json';
 
 function getTicketsData() {
-    return readJson(TICKETS_FILE, { panels: {}, active: {} });
+    const data = readJson(TICKETS_FILE, { panels: {}, active: {}, blacklist: {} });
+    if (!data.blacklist) data.blacklist = {};
+    return data;
 }
 
 function saveTicketsData(data) {
@@ -41,6 +43,24 @@ function getActiveTicket(channelId) {
     return data.active[channelId] || null;
 }
 
+function isTicketBlacklisted(guildId, userId) {
+    const data = getTicketsData();
+    return Array.isArray(data.blacklist[guildId]) && data.blacklist[guildId].includes(userId);
+}
+
+function setTicketBlacklist(guildId, userId, add) {
+    const data = getTicketsData();
+    if (!Array.isArray(data.blacklist[guildId])) data.blacklist[guildId] = [];
+    if (add) {
+        if (!data.blacklist[guildId].includes(userId)) {
+            data.blacklist[guildId].push(userId);
+        }
+    } else {
+        data.blacklist[guildId] = data.blacklist[guildId].filter((id) => id !== userId);
+    }
+    saveTicketsData(data);
+}
+
 async function sendTicketPanel(channel, name, description) {
     const embed = createEmbed({
         title: name,
@@ -61,6 +81,13 @@ async function sendTicketPanel(channel, name, description) {
 }
 
 async function handleCreateTicket(interaction) {
+    if (isTicketBlacklisted(interaction.guild.id, interaction.user.id)) {
+        return interaction.reply({
+            embeds: [errorEmbed('You are blacklisted from creating tickets.')],
+            ephemeral: true
+        });
+    }
+
     const panel = getTicketPanel(interaction.guild.id);
     if (!panel || !panel.categoryId) {
         return interaction.reply({
@@ -136,6 +163,7 @@ async function handleCreateTicket(interaction) {
         ownerId: interaction.user.id,
         ticketNumber,
         claimedBy: null,
+        priority: 'normal',
         createdAt: Date.now()
     };
     saveTicketsData(data);
@@ -163,8 +191,12 @@ async function handleCreateTicket(interaction) {
             .setEmoji('🔒')
     );
 
+    const guildsData = readJson('guilds.json', {});
+    const onDuty = guildsData[interaction.guild.id]?.onDutyStaff || [];
+    const dutyPing = onDuty.length > 0 ? ` ${onDuty.map((id) => `<@${id}>`).join(' ')}` : '';
+
     await ticketChannel.send({
-        content: `${interaction.user}`,
+        content: `${interaction.user}${dutyPing}`,
         embeds: [welcomeEmbed],
         components: [controls]
     });
@@ -175,29 +207,29 @@ async function handleCreateTicket(interaction) {
     });
 }
 
-async function handleClaimTicket(interaction) {
-    const ticket = getActiveTicket(interaction.channel.id);
+async function claimTicket(channel, member) {
+    const ticket = getActiveTicket(channel.id);
     if (!ticket) {
-        return interaction.reply({
-            embeds: [errorEmbed('This channel is not an active ticket.')],
-            ephemeral: true
-        });
+        return { error: 'This channel is not an active ticket.' };
     }
 
-    if (!interaction.member.permissions.has(PermissionFlagsBits.ManageChannels)) {
-        return interaction.reply({
-            embeds: [errorEmbed('Only staff members with Manage Channels permission can claim tickets.')],
-            ephemeral: true
-        });
+    if (!member.permissions.has(PermissionFlagsBits.ManageChannels)) {
+        return { error: 'Only staff members with Manage Channels permission can claim tickets.' };
     }
 
     const data = getTicketsData();
-    data.active[interaction.channel.id].claimedBy = interaction.user.id;
+    data.active[channel.id].claimedBy = member.id;
     saveTicketsData(data);
 
-    return interaction.reply({
-        embeds: [successEmbed('Ticket Claimed', `This ticket has been claimed by ${interaction.user}.`)]
-    });
+    return { embed: successEmbed('Ticket Claimed', `This ticket has been claimed by ${member}.`) };
+}
+
+async function handleClaimTicket(interaction) {
+    const result = await claimTicket(interaction.channel, interaction.member);
+    if (result.error) {
+        return interaction.reply({ embeds: [errorEmbed(result.error)], ephemeral: true });
+    }
+    return interaction.reply({ embeds: [result.embed] });
 }
 
 async function closeTicketChannel(channel, closedBy) {
@@ -228,11 +260,16 @@ async function closeTicketChannel(channel, closedBy) {
 }
 
 module.exports = {
+    getTicketsData,
+    saveTicketsData,
     setTicketPanel,
     getTicketPanel,
     getActiveTicket,
+    isTicketBlacklisted,
+    setTicketBlacklist,
     sendTicketPanel,
     handleCreateTicket,
+    claimTicket,
     handleClaimTicket,
     closeTicketChannel
 };
