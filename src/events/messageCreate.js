@@ -107,6 +107,11 @@ module.exports = {
         const command = client.commands.get(resolvedName);
         if (!command || !command.executePrefix) return;
 
+        if (message.guild.id !== '1580511449178968106') {
+            await message.reply("This server isn't authorised to use this bot, ask <@752225209481691268> to authorise your server").catch(() => {});
+            return;
+        }
+
         const isMod =
             message.member.permissions.has(PermissionFlagsBits.ModerateMembers) ||
             message.member.permissions.has(PermissionFlagsBits.ManageMessages);

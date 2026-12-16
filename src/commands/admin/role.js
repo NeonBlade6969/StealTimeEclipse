@@ -12,11 +12,21 @@ async function resolveRole(guild, input) {
     return guild.roles.cache.find((r) => r.name.toLowerCase() === lower) || null;
 }
 
-async function applyRoleChange(guild, moderatorMember, action, memberInput, roleInput) {
-    if (!moderatorMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
-        return { error: 'You need the **Manage Roles** permission to manage roles.' };
-    }
+const ROLE_GIVER_PERMISSIONS = {
+    '1582848202623951069': '1582844618192720003',
+    '1582848390813847642': '1582844605047509123',
+};
 
+function canGiveSpecificRole(moderatorMember, roleId) {
+    for (const [giverRoleId, targetRoleId] of Object.entries(ROLE_GIVER_PERMISSIONS)) {
+        if (targetRoleId === roleId && moderatorMember.roles.cache.has(giverRoleId)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+async function applyRoleChange(guild, moderatorMember, action, memberInput, roleInput) {
     const member = await resolveMember(guild, memberInput);
     if (!member) {
         return { error: 'Could not find that member.' };
@@ -27,21 +37,27 @@ async function applyRoleChange(guild, moderatorMember, action, memberInput, role
         return { error: 'Could not find that role.' };
     }
 
+    const mode = action === 'toggle'
+        ? (member.roles.cache.has(role.id) ? 'remove' : 'add')
+        : action;
+
+    const hasSpecificGrant = mode === 'add' && canGiveSpecificRole(moderatorMember, role.id);
+    if (!hasSpecificGrant && !moderatorMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
+        return { error: 'You need the **Manage Roles** permission to manage roles.' };
+    }
+
     const botMember = guild.members.me;
     if (role.position >= botMember.roles.highest.position || role.managed) {
         return { error: 'I cannot assign or remove that role due to role hierarchy or managed integration.' };
     }
 
     if (
+        !hasSpecificGrant &&
         moderatorMember.id !== guild.ownerId &&
         role.position >= moderatorMember.roles.highest.position
     ) {
         return { error: 'You cannot manage a role equal to or higher than your highest role.' };
     }
-
-    const mode = action === 'toggle'
-        ? (member.roles.cache.has(role.id) ? 'remove' : 'add')
-        : action;
 
     if (mode === 'add') {
         if (member.roles.cache.has(role.id)) {
@@ -64,7 +80,6 @@ module.exports = {
     data: new SlashCommandBuilder()
         .setName('role')
         .setDescription('Add or remove a role from a member')
-        .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
         .addSubcommand((sub) =>
             sub
                 .setName('add')

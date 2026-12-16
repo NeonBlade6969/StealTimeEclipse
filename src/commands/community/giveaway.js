@@ -3,20 +3,21 @@ const { parseDuration } = require('../../utils/moderation');
 const { createGiveaway } = require('../../utils/giveaways');
 const { errorEmbed, replyAuto } = require('../../utils/embeds');
 
+const GIVEAWAY_HOST_ROLE_ID = '1582848076115083274';
+
 module.exports = {
     name: 'giveaway',
     description: 'Start a button-based giveaway',
     data: new SlashCommandBuilder()
         .setName('giveaway')
         .setDescription('Start a button-based giveaway')
-        .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
         .addStringOption((opt) => opt.setName('duration').setDescription('Duration (e.g. 10m, 1h, 1d)').setRequired(true))
         .addIntegerOption((opt) => opt.setName('winners').setDescription('Number of winners').setRequired(true).setMinValue(1).setMaxValue(20))
         .addStringOption((opt) => opt.setName('prize').setDescription('Giveaway prize').setRequired(true)),
 
     async executeSlash(interaction) {
-        if (!interaction.member.permissions.has(PermissionFlagsBits.ManageGuild)) {
-            return replyAuto(interaction, { embeds: [errorEmbed('You need the **Manage Server** permission.')], ephemeral: true });
+        if (!interaction.member.roles.cache.has(GIVEAWAY_HOST_ROLE_ID)) {
+            return replyAuto(interaction, { embeds: [errorEmbed(`Only members with <@&${GIVEAWAY_HOST_ROLE_ID}> can host giveaways.`)], ephemeral: true });
         }
         const duration = interaction.options.getString('duration', true);
         const winners = interaction.options.getInteger('winners', true);
@@ -28,8 +29,8 @@ module.exports = {
     },
 
     async executePrefix(message, args) {
-        if (!message.member.permissions.has(PermissionFlagsBits.ManageGuild)) {
-            return replyAuto(message, { embeds: [errorEmbed('You need the **Manage Server** permission.')] }, 5000);
+        if (!message.member.roles.cache.has(GIVEAWAY_HOST_ROLE_ID)) {
+            return replyAuto(message, { embeds: [errorEmbed(`Only members with <@&${GIVEAWAY_HOST_ROLE_ID}> can host giveaways.`)] }, 5000);
         }
         if (args.length < 3) {
             return replyAuto(message, { embeds: [errorEmbed('Usage: `!giveaway <duration> <winners> <prize>`')] }, 15000);

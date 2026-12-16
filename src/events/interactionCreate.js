@@ -57,14 +57,25 @@ async function handleSuggestionVote(interaction, voteType) {
     await interaction.update({ embeds: [embed] });
 }
 
+const AUTHORISED_GUILD_ID = '1580511449178968106';
+const DEFAULT_VERIFIED_ROLE_ID = '1582844623234011186';
+
 async function handleVerifyButton(interaction) {
     const guilds = readJson('guilds.json', {});
-    const verifyCfg = guilds[interaction.guild.id]?.verify;
-    if (!verifyCfg || !verifyCfg.roleId) {
-        return interaction.reply({ embeds: [errorEmbed('Verification is not configured.')], ephemeral: true });
+    const guildCfg = guilds[interaction.guild.id] || {};
+
+    const qData = readJson('quarantine.json', {});
+    const qRoleId = guildCfg.quarantine?.roleId;
+    if (qData[interaction.guild.id]?.[interaction.user.id] || (qRoleId && interaction.member.roles.cache.has(qRoleId))) {
+        return interaction.reply({ embeds: [errorEmbed('You cannot verify while you are quarantined.')], ephemeral: true });
     }
 
-    const role = interaction.guild.roles.cache.get(verifyCfg.roleId);
+    if (guildCfg.antiraid?.enabled) {
+        return interaction.reply({ embeds: [errorEmbed('Verification is currently locked due to active Anti-Raid protection.')], ephemeral: true });
+    }
+
+    const roleId = guildCfg.verify?.roleId || DEFAULT_VERIFIED_ROLE_ID;
+    const role = interaction.guild.roles.cache.get(roleId);
     if (!role) {
         return interaction.reply({ embeds: [errorEmbed('Verified role no longer exists.')], ephemeral: true });
     }
@@ -113,6 +124,13 @@ module.exports = {
     name: Events.InteractionCreate,
     async execute(interaction, client) {
         if (interaction.isChatInputCommand()) {
+            if (!interaction.guild || interaction.guild.id !== AUTHORISED_GUILD_ID) {
+                return interaction.reply({
+                    content: "This server isn't authorised to use this bot, ask <@752225209481691268> to authorise your server",
+                    ephemeral: true
+                }).catch(() => {});
+            }
+
             const command = client.commands.get(interaction.commandName);
             if (!command || !command.executeSlash) return;
 
