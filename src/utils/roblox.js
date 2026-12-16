@@ -178,9 +178,21 @@ async function sendSwordDropEmbed(client, payload) {
     const unix = Math.floor(Date.now() / 1000);
     const fields = [
         { name: 'Case', value: String(payload.caseName || 'Unknown'), inline: true },
+        { name: 'Rarity', value: String(payload.rarity || 'Unknown'), inline: true }
+    ];
+    if (payload.variant) {
+        fields.push({ name: 'Variant', value: String(payload.variant), inline: true });
+    }
+    if (payload.serial !== undefined && payload.serial !== null && payload.serial !== '') {
+        fields.push({ name: 'Serial', value: `#${payload.serial}`, inline: true });
+    }
+    if (payload.exists !== undefined && payload.exists !== null) {
+        fields.push({ name: 'Exists', value: String(payload.exists), inline: true });
+    }
+    fields.push(
         { name: 'Time', value: String(payload.timeAmount ?? '0'), inline: true },
         { name: 'Time Discovered', value: `<t:${unix}:R>`, inline: true }
-    ];
+    );
 
     const linkedDiscordId = payload.robloxUserId ? getDiscordIdByRoblox(payload.robloxUserId) : null;
     if (linkedDiscordId) {
