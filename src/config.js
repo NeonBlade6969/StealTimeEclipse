@@ -7,6 +7,9 @@ module.exports = {
     clientSecret: process.env.CLIENT_SECRET,
     prefix: process.env.PREFIX || '!',
     botName: 'Steal Time: Eclipse',
+    swordDropChannelId: process.env.SWORD_DROP_CHANNEL_ID || '1582865645656346664',
+    apiPort: Number(process.env.API_PORT) || 3000,
+    apiSecret: process.env.API_SECRET || 'ste-eclipse-secret',
     colors: {
         primary: 0x7c3aed,
         success: 0x22c55e,

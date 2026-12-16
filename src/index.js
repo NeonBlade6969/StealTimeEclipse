@@ -9,10 +9,15 @@ const client = new Client({
         GatewayIntentBits.GuildMembers,
         GatewayIntentBits.GuildMessages,
         GatewayIntentBits.MessageContent,
-        GatewayIntentBits.GuildModeration
+        GatewayIntentBits.GuildModeration,
+        GatewayIntentBits.GuildVoiceStates,
+        GatewayIntentBits.GuildInvites
     ],
     partials: [Partials.Channel, Partials.Message]
 });
+
+client.inviteCache = new Map();
+client.tempVCs = new Map();
 
 loadCommands(client);
 loadEvents(client);
