@@ -9,8 +9,13 @@ function addModLog(guildId, entry) {
     if (!data[guildId]) {
         data[guildId] = [];
     }
+    const maxCase = data[guildId].reduce((max, item) => {
+        const num = Number(item.caseId) || 0;
+        return num > max ? num : max;
+    }, 0);
     const record = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        caseId: maxCase + 1,
         timestamp: Date.now(),
         ...entry
     };
@@ -22,7 +27,7 @@ function addModLog(guildId, entry) {
 function getModLogs(guildId, type, moderatorQuery = null) {
     const data = readJson(LOG_FILE, {});
     const guildLogs = data[guildId] || [];
-    let filtered = guildLogs.filter((log) => log.type === type);
+    let filtered = type ? guildLogs.filter((log) => log.type === type) : guildLogs;
 
     if (moderatorQuery) {
         const cleanQuery = moderatorQuery.replace(/[<@!>]/g, '').toLowerCase();
@@ -35,6 +40,33 @@ function getModLogs(guildId, type, moderatorQuery = null) {
     }
 
     return filtered;
+}
+
+function getCaseById(guildId, caseQuery) {
+    const data = readJson(LOG_FILE, {});
+    const guildLogs = data[guildId] || [];
+    const str = String(caseQuery).replace(/^#/, '');
+    return guildLogs.find((log) => String(log.caseId) === str || log.id === str) || null;
+}
+
+function updateCaseReason(guildId, caseQuery, newReason) {
+    const data = readJson(LOG_FILE, {});
+    const guildLogs = data[guildId] || [];
+    const str = String(caseQuery).replace(/^#/, '');
+    const target = guildLogs.find((log) => String(log.caseId) === str || log.id === str);
+    if (!target) return null;
+    target.reason = newReason;
+    writeJson(LOG_FILE, data);
+    return target;
+}
+
+function getModStats(guildId, moderatorQuery = null) {
+    const logs = getModLogs(guildId, null, moderatorQuery);
+    const counts = { ban: 0, tempban: 0, kick: 0, timeout: 0, warning: 0, quarantine: 0, strike: 0, total: logs.length };
+    for (const log of logs) {
+        if (counts[log.type] !== undefined) counts[log.type] += 1;
+    }
+    return counts;
 }
 
 function getUserWarnings(guildId, userId) {
@@ -52,6 +84,16 @@ function clearUserWarnings(guildId, userId) {
     return beforeCount - data[guildId].length;
 }
 
+async function sendModLogToChannel(guild, embed) {
+    const guilds = readJson('guilds.json', {});
+    const channelId = guilds[guild.id]?.modLogChannelId;
+    if (!channelId) return;
+    const channel = guild.channels.cache.get(channelId);
+    if (channel) {
+        await channel.send({ embeds: [embed] }).catch(() => {});
+    }
+}
+
 function buildLogsEmbed(typeLabel, logs, moderatorQuery = null) {
     if (logs.length === 0) {
         const suffix = moderatorQuery ? ` by **${moderatorQuery}**` : '';
@@ -62,8 +104,9 @@ function buildLogsEmbed(typeLabel, logs, moderatorQuery = null) {
     const lines = recent.map((log, index) => {
         const unix = Math.floor(log.timestamp / 1000);
         const durationText = log.duration ? ` | Duration: **${log.duration}**` : '';
+        const caseLabel = log.caseId ? `Case #${log.caseId} • ` : '';
         return [
-            `**${index + 1}.** <@${log.targetId}> (\`${log.targetTag || log.targetId}\`)`,
+            `**${index + 1}.** ${caseLabel}<@${log.targetId}> (\`${log.targetTag || log.targetId}\`)`,
             `Reason: ${log.reason || 'No reason provided'}${durationText}`,
             `By: <@${log.moderatorId}> (\`${log.moderatorTag || log.moderatorId}\`) • <t:${unix}:f> (<t:${unix}:R>)`
         ].join('\n');
@@ -81,7 +124,7 @@ function buildLogsEmbed(typeLabel, logs, moderatorQuery = null) {
     });
 }
 
-function parseDuration(input) {
+function parseDuration(input, maxMs = 28 * 24 * 60 * 60 * 1000) {
     if (!input) return null;
     const match = String(input).trim().match(/^(\d+)(s|m|h|d|w)$/i);
     if (!match) return null;
@@ -95,9 +138,25 @@ function parseDuration(input) {
         w: 7 * 24 * 60 * 60 * 1000
     };
     const ms = value * multipliers[unit];
-    const maxTimeout = 28 * 24 * 60 * 60 * 1000;
-    if (ms <= 0 || ms > maxTimeout) return null;
+    if (ms <= 0 || ms > maxMs) return null;
     return { ms, label: `${value}${unit}` };
+}
+
+function parseColorInput(input) {
+    if (!input) return null;
+    const trimmed = String(input).trim();
+    const hex = trimmed.replace(/^#/, '');
+    if (/^[0-9a-fA-F]{6}$/.test(hex)) {
+        return parseInt(hex, 16);
+    }
+    const rgbMatch = trimmed.match(/^(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})$/);
+    if (rgbMatch) {
+        const r = Math.min(255, parseInt(rgbMatch[1], 10));
+        const g = Math.min(255, parseInt(rgbMatch[2], 10));
+        const b = Math.min(255, parseInt(rgbMatch[3], 10));
+        return (r << 16) + (g << 8) + b;
+    }
+    return null;
 }
 
 async function resolveMember(guild, input) {
@@ -117,9 +176,14 @@ async function resolveMember(guild, input) {
 module.exports = {
     addModLog,
     getModLogs,
+    getCaseById,
+    updateCaseReason,
+    getModStats,
     getUserWarnings,
     clearUserWarnings,
+    sendModLogToChannel,
     buildLogsEmbed,
     parseDuration,
+    parseColorInput,
     resolveMember
 };
