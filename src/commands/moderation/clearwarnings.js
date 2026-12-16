@@ -1,6 +1,6 @@
 const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
-const { clearUserWarnings, resolveMember } = require('../../utils/moderation');
-const { successEmbed, errorEmbed } = require('../../utils/embeds');
+const { clearUserWarnings, resolveMember, sendModLogToChannel } = require('../../utils/moderation');
+const { successEmbed, errorEmbed, replyAuto } = require('../../utils/embeds');
 
 async function runClearWarnings(guild, moderatorMember, targetInput) {
     if (!moderatorMember.permissions.has(PermissionFlagsBits.ModerateMembers)) {
@@ -14,16 +14,11 @@ async function runClearWarnings(guild, moderatorMember, targetInput) {
     }
 
     const cleared = clearUserWarnings(guild.id, targetId);
-    if (cleared === 0) {
-        return { error: 'That user has no warnings to clear.' };
-    }
+    if (cleared === 0) return { error: 'That user has no warnings to clear.' };
 
-    return {
-        embed: successEmbed(
-            'Warnings Cleared',
-            `Cleared **${cleared}** warning(s) for <@${targetId}>.`
-        )
-    };
+    const embed = successEmbed('Warnings Cleared', `Cleared **${cleared}** warning(s) for <@${targetId}>.`);
+    await sendModLogToChannel(guild, embed);
+    return { embed };
 }
 
 module.exports = {
@@ -39,20 +34,14 @@ module.exports = {
     async executeSlash(interaction) {
         const user = interaction.options.getUser('user', true);
         const result = await runClearWarnings(interaction.guild, interaction.member, user.id);
-        if (result.error) {
-            return interaction.reply({ embeds: [errorEmbed(result.error)], ephemeral: true });
-        }
-        return interaction.reply({ embeds: [result.embed] });
+        if (result.error) return replyAuto(interaction, { embeds: [errorEmbed(result.error)], ephemeral: true });
+        return replyAuto(interaction, { embeds: [result.embed] }, 5000);
     },
 
     async executePrefix(message, args) {
-        if (!args[0]) {
-            return message.reply({ embeds: [errorEmbed('Usage: `!clearwarnings <@user|userId>`')] });
-        }
+        if (!args[0]) return replyAuto(message, { embeds: [errorEmbed('Usage: `!clearwarnings <@user|userId>`')] }, 5000);
         const result = await runClearWarnings(message.guild, message.member, args[0]);
-        if (result.error) {
-            return message.reply({ embeds: [errorEmbed(result.error)] });
-        }
-        return message.reply({ embeds: [result.embed] });
+        if (result.error) return replyAuto(message, { embeds: [errorEmbed(result.error)] }, 5000);
+        return replyAuto(message, { embeds: [result.embed] }, 5000);
     }
 };

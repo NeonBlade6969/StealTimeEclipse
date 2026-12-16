@@ -1,6 +1,6 @@
 const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
-const { addModLog, getUserWarnings, resolveMember } = require('../../utils/moderation');
-const { createEmbed, errorEmbed } = require('../../utils/embeds');
+const { addModLog, getUserWarnings, resolveMember, sendModLogToChannel } = require('../../utils/moderation');
+const { createEmbed, errorEmbed, replyAuto } = require('../../utils/embeds');
 const config = require('../../config');
 
 async function runWarn(guild, moderatorMember, targetInput, reason) {
@@ -9,21 +9,13 @@ async function runWarn(guild, moderatorMember, targetInput, reason) {
     }
 
     const member = await resolveMember(guild, targetInput);
-    if (!member) {
-        return { error: 'Could not find that member in this server.' };
-    }
-
-    if (member.user.bot) {
-        return { error: 'You cannot warn a bot.' };
-    }
-
-    if (member.id === moderatorMember.id) {
-        return { error: 'You cannot warn yourself.' };
-    }
+    if (!member) return { error: 'Could not find that member in this server.' };
+    if (member.user.bot) return { error: 'You cannot warn a bot.' };
+    if (member.id === moderatorMember.id) return { error: 'You cannot warn yourself.' };
 
     const finalReason = reason || 'No reason provided';
 
-    addModLog(guild.id, {
+    const record = addModLog(guild.id, {
         type: 'warning',
         targetId: member.id,
         targetTag: member.user.tag,
@@ -48,13 +40,13 @@ async function runWarn(guild, moderatorMember, targetInput, reason) {
         })
         .catch(() => {});
 
-    return {
-        embed: createEmbed({
-            title: 'User Warned',
-            description: `**User:** ${member} (\`${member.user.tag}\`)\n**Reason:** ${finalReason}\n**Total Warnings:** ${totalWarnings}\n**Moderator:** ${moderatorMember}`,
-            color: config.colors.warning
-        })
-    };
+    const embed = createEmbed({
+        title: `User Warned (Case #${record.caseId})`,
+        description: `**User:** ${member} (\`${member.user.tag}\`)\n**Reason:** ${finalReason}\n**Total Warnings:** ${totalWarnings}\n**Moderator:** ${moderatorMember}`,
+        color: config.colors.warning
+    });
+    await sendModLogToChannel(guild, embed);
+    return { embed };
 }
 
 module.exports = {
@@ -71,21 +63,15 @@ module.exports = {
         const user = interaction.options.getUser('user', true);
         const reason = interaction.options.getString('reason', true);
         const result = await runWarn(interaction.guild, interaction.member, user.id, reason);
-        if (result.error) {
-            return interaction.reply({ embeds: [errorEmbed(result.error)], ephemeral: true });
-        }
-        return interaction.reply({ embeds: [result.embed] });
+        if (result.error) return replyAuto(interaction, { embeds: [errorEmbed(result.error)], ephemeral: true });
+        return replyAuto(interaction, { embeds: [result.embed] }, 5000);
     },
 
     async executePrefix(message, args) {
-        if (!args[0] || !args[1]) {
-            return message.reply({ embeds: [errorEmbed('Usage: `!warn <@user|userId> <reason>`')] });
-        }
+        if (!args[0] || !args[1]) return replyAuto(message, { embeds: [errorEmbed('Usage: `!warn <@user|userId> <reason>`')] }, 5000);
         const reason = args.slice(1).join(' ');
         const result = await runWarn(message.guild, message.member, args[0], reason);
-        if (result.error) {
-            return message.reply({ embeds: [errorEmbed(result.error)] });
-        }
-        return message.reply({ embeds: [result.embed] });
+        if (result.error) return replyAuto(message, { embeds: [errorEmbed(result.error)] }, 5000);
+        return replyAuto(message, { embeds: [result.embed] }, 5000);
     }
 };

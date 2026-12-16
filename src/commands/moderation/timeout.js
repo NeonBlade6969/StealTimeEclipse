@@ -1,6 +1,6 @@
 const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
-const { addModLog, parseDuration, resolveMember } = require('../../utils/moderation');
-const { successEmbed, errorEmbed } = require('../../utils/embeds');
+const { addModLog, parseDuration, resolveMember, sendModLogToChannel } = require('../../utils/moderation');
+const { successEmbed, errorEmbed, replyAuto } = require('../../utils/embeds');
 
 async function runTimeout(guild, moderatorMember, targetInput, durationInput, reason) {
     if (!moderatorMember.permissions.has(PermissionFlagsBits.ModerateMembers)) {
@@ -8,34 +8,20 @@ async function runTimeout(guild, moderatorMember, targetInput, durationInput, re
     }
 
     const member = await resolveMember(guild, targetInput);
-    if (!member) {
-        return { error: 'Could not find that member in this server.' };
-    }
-
-    if (member.id === moderatorMember.id) {
-        return { error: 'You cannot timeout yourself.' };
-    }
+    if (!member) return { error: 'Could not find that member in this server.' };
+    if (member.id === moderatorMember.id) return { error: 'You cannot timeout yourself.' };
 
     const parsed = parseDuration(durationInput);
-    if (!parsed) {
-        return { error: 'Invalid duration. Use formats like `10m`, `1h`, `1d`, `1w` (max 28d).' };
-    }
-
-    if (!member.moderatable) {
-        return { error: 'I cannot timeout this user. Check my role position and permissions.' };
-    }
-
-    if (
-        moderatorMember.id !== guild.ownerId &&
-        member.roles.highest.position >= moderatorMember.roles.highest.position
-    ) {
+    if (!parsed) return { error: 'Invalid duration. Use formats like `10m`, `1h`, `1d`, `1w` (max 28d).' };
+    if (!member.moderatable) return { error: 'I cannot timeout this user. Check my role position and permissions.' };
+    if (moderatorMember.id !== guild.ownerId && member.roles.highest.position >= moderatorMember.roles.highest.position) {
         return { error: 'You cannot timeout someone with an equal or higher role than yours.' };
     }
 
     const finalReason = reason || 'No reason provided';
     await member.timeout(parsed.ms, `${finalReason} | By: ${moderatorMember.user.tag}`);
 
-    addModLog(guild.id, {
+    const record = addModLog(guild.id, {
         type: 'timeout',
         targetId: member.id,
         targetTag: member.user.tag,
@@ -47,12 +33,12 @@ async function runTimeout(guild, moderatorMember, targetInput, durationInput, re
         reason: finalReason
     });
 
-    return {
-        embed: successEmbed(
-            'User Timed Out',
-            `**User:** ${member} (\`${member.user.tag}\`)\n**Duration:** ${parsed.label}\n**Reason:** ${finalReason}\n**Moderator:** ${moderatorMember}`
-        )
-    };
+    const embed = successEmbed(
+        `User Timed Out (Case #${record.caseId})`,
+        `**User:** ${member} (\`${member.user.tag}\`)\n**Duration:** ${parsed.label}\n**Reason:** ${finalReason}\n**Moderator:** ${moderatorMember}`
+    );
+    await sendModLogToChannel(guild, embed);
+    return { embed };
 }
 
 module.exports = {
@@ -72,21 +58,15 @@ module.exports = {
         const duration = interaction.options.getString('duration', true);
         const reason = interaction.options.getString('reason');
         const result = await runTimeout(interaction.guild, interaction.member, user.id, duration, reason);
-        if (result.error) {
-            return interaction.reply({ embeds: [errorEmbed(result.error)], ephemeral: true });
-        }
-        return interaction.reply({ embeds: [result.embed] });
+        if (result.error) return replyAuto(interaction, { embeds: [errorEmbed(result.error)], ephemeral: true });
+        return replyAuto(interaction, { embeds: [result.embed] }, 5000);
     },
 
     async executePrefix(message, args) {
-        if (!args[0] || !args[1]) {
-            return message.reply({ embeds: [errorEmbed('Usage: `!timeout <@user|userId> <duration> [reason]`')] });
-        }
+        if (!args[0] || !args[1]) return replyAuto(message, { embeds: [errorEmbed('Usage: `!timeout <@user|userId> <duration> [reason]`')] }, 5000);
         const reason = args.slice(2).join(' ');
         const result = await runTimeout(message.guild, message.member, args[0], args[1], reason);
-        if (result.error) {
-            return message.reply({ embeds: [errorEmbed(result.error)] });
-        }
-        return message.reply({ embeds: [result.embed] });
+        if (result.error) return replyAuto(message, { embeds: [errorEmbed(result.error)] }, 5000);
+        return replyAuto(message, { embeds: [result.embed] }, 5000);
     }
 };

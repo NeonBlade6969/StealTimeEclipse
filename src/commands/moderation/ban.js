@@ -1,6 +1,6 @@
 const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
-const { addModLog, resolveMember } = require('../../utils/moderation');
-const { successEmbed, errorEmbed } = require('../../utils/embeds');
+const { addModLog, resolveMember, sendModLogToChannel } = require('../../utils/moderation');
+const { successEmbed, errorEmbed, replyAuto } = require('../../utils/embeds');
 
 async function runBan(guild, moderatorMember, targetInput, reason) {
     if (!moderatorMember.permissions.has(PermissionFlagsBits.BanMembers)) {
@@ -35,7 +35,7 @@ async function runBan(guild, moderatorMember, targetInput, reason) {
 
     await guild.members.ban(targetId, { reason: `${finalReason} | By: ${moderatorMember.user.tag}` });
 
-    addModLog(guild.id, {
+    const record = addModLog(guild.id, {
         type: 'ban',
         targetId,
         targetTag,
@@ -46,12 +46,12 @@ async function runBan(guild, moderatorMember, targetInput, reason) {
         reason: finalReason
     });
 
-    return {
-        embed: successEmbed(
-            'User Banned',
-            `**User:** <@${targetId}> (\`${targetTag}\`)\n**Reason:** ${finalReason}\n**Moderator:** ${moderatorMember}`
-        )
-    };
+    const embed = successEmbed(
+        `User Banned (Case #${record.caseId})`,
+        `**User:** <@${targetId}> (\`${targetTag}\`)\n**Reason:** ${finalReason}\n**Moderator:** ${moderatorMember}`
+    );
+    await sendModLogToChannel(guild, embed);
+    return { embed };
 }
 
 module.exports = {
@@ -68,21 +68,15 @@ module.exports = {
         const user = interaction.options.getUser('user', true);
         const reason = interaction.options.getString('reason');
         const result = await runBan(interaction.guild, interaction.member, user.id, reason);
-        if (result.error) {
-            return interaction.reply({ embeds: [errorEmbed(result.error)], ephemeral: true });
-        }
-        return interaction.reply({ embeds: [result.embed] });
+        if (result.error) return replyAuto(interaction, { embeds: [errorEmbed(result.error)], ephemeral: true });
+        return replyAuto(interaction, { embeds: [result.embed] }, 5000);
     },
 
     async executePrefix(message, args) {
-        if (!args[0]) {
-            return message.reply({ embeds: [errorEmbed('Usage: `!ban <@user|userId> [reason]`')] });
-        }
+        if (!args[0]) return replyAuto(message, { embeds: [errorEmbed('Usage: `!ban <@user|userId> [reason]`')] }, 5000);
         const reason = args.slice(1).join(' ');
         const result = await runBan(message.guild, message.member, args[0], reason);
-        if (result.error) {
-            return message.reply({ embeds: [errorEmbed(result.error)] });
-        }
-        return message.reply({ embeds: [result.embed] });
+        if (result.error) return replyAuto(message, { embeds: [errorEmbed(result.error)] }, 5000);
+        return replyAuto(message, { embeds: [result.embed] }, 5000);
     }
 };

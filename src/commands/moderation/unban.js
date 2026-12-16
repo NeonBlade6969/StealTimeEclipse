@@ -1,5 +1,6 @@
 const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
-const { successEmbed, errorEmbed } = require('../../utils/embeds');
+const { sendModLogToChannel } = require('../../utils/moderation');
+const { successEmbed, errorEmbed, replyAuto } = require('../../utils/embeds');
 
 async function runUnban(guild, moderatorMember, targetInput, reason) {
     if (!moderatorMember.permissions.has(PermissionFlagsBits.BanMembers)) {
@@ -19,12 +20,12 @@ async function runUnban(guild, moderatorMember, targetInput, reason) {
     const finalReason = reason || 'No reason provided';
     await guild.members.unban(userId, `${finalReason} | By: ${moderatorMember.user.tag}`);
 
-    return {
-        embed: successEmbed(
-            'User Unbanned',
-            `**User:** ${ban.user.tag} (\`${userId}\`)\n**Reason:** ${finalReason}\n**Moderator:** ${moderatorMember}`
-        )
-    };
+    const embed = successEmbed(
+        'User Unbanned',
+        `**User:** ${ban.user.tag} (\`${userId}\`)\n**Reason:** ${finalReason}\n**Moderator:** ${moderatorMember}`
+    );
+    await sendModLogToChannel(guild, embed);
+    return { embed };
 }
 
 module.exports = {
@@ -41,21 +42,15 @@ module.exports = {
         const userId = interaction.options.getString('userid', true);
         const reason = interaction.options.getString('reason');
         const result = await runUnban(interaction.guild, interaction.member, userId, reason);
-        if (result.error) {
-            return interaction.reply({ embeds: [errorEmbed(result.error)], ephemeral: true });
-        }
-        return interaction.reply({ embeds: [result.embed] });
+        if (result.error) return replyAuto(interaction, { embeds: [errorEmbed(result.error)], ephemeral: true });
+        return replyAuto(interaction, { embeds: [result.embed] }, 5000);
     },
 
     async executePrefix(message, args) {
-        if (!args[0]) {
-            return message.reply({ embeds: [errorEmbed('Usage: `!unban <userId> [reason]`')] });
-        }
+        if (!args[0]) return replyAuto(message, { embeds: [errorEmbed('Usage: `!unban <userId> [reason]`')] }, 5000);
         const reason = args.slice(1).join(' ');
         const result = await runUnban(message.guild, message.member, args[0], reason);
-        if (result.error) {
-            return message.reply({ embeds: [errorEmbed(result.error)] });
-        }
-        return message.reply({ embeds: [result.embed] });
+        if (result.error) return replyAuto(message, { embeds: [errorEmbed(result.error)] }, 5000);
+        return replyAuto(message, { embeds: [result.embed] }, 5000);
     }
 };

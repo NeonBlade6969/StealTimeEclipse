@@ -1,6 +1,6 @@
 const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
-const { addModLog, resolveMember } = require('../../utils/moderation');
-const { successEmbed, errorEmbed } = require('../../utils/embeds');
+const { addModLog, resolveMember, sendModLogToChannel } = require('../../utils/moderation');
+const { successEmbed, errorEmbed, replyAuto } = require('../../utils/embeds');
 
 async function runKick(guild, moderatorMember, targetInput, reason) {
     if (!moderatorMember.permissions.has(PermissionFlagsBits.KickMembers)) {
@@ -8,29 +8,17 @@ async function runKick(guild, moderatorMember, targetInput, reason) {
     }
 
     const member = await resolveMember(guild, targetInput);
-    if (!member) {
-        return { error: 'Could not find that member in this server.' };
-    }
-
-    if (member.id === moderatorMember.id) {
-        return { error: 'You cannot kick yourself.' };
-    }
-
-    if (!member.kickable) {
-        return { error: 'I cannot kick this user. Check my role position and permissions.' };
-    }
-
-    if (
-        moderatorMember.id !== guild.ownerId &&
-        member.roles.highest.position >= moderatorMember.roles.highest.position
-    ) {
+    if (!member) return { error: 'Could not find that member in this server.' };
+    if (member.id === moderatorMember.id) return { error: 'You cannot kick yourself.' };
+    if (!member.kickable) return { error: 'I cannot kick this user. Check my role position and permissions.' };
+    if (moderatorMember.id !== guild.ownerId && member.roles.highest.position >= moderatorMember.roles.highest.position) {
         return { error: 'You cannot kick someone with an equal or higher role than yours.' };
     }
 
     const finalReason = reason || 'No reason provided';
     await member.kick(`${finalReason} | By: ${moderatorMember.user.tag}`);
 
-    addModLog(guild.id, {
+    const record = addModLog(guild.id, {
         type: 'kick',
         targetId: member.id,
         targetTag: member.user.tag,
@@ -41,12 +29,12 @@ async function runKick(guild, moderatorMember, targetInput, reason) {
         reason: finalReason
     });
 
-    return {
-        embed: successEmbed(
-            'User Kicked',
-            `**User:** ${member} (\`${member.user.tag}\`)\n**Reason:** ${finalReason}\n**Moderator:** ${moderatorMember}`
-        )
-    };
+    const embed = successEmbed(
+        `User Kicked (Case #${record.caseId})`,
+        `**User:** ${member} (\`${member.user.tag}\`)\n**Reason:** ${finalReason}\n**Moderator:** ${moderatorMember}`
+    );
+    await sendModLogToChannel(guild, embed);
+    return { embed };
 }
 
 module.exports = {
@@ -63,21 +51,15 @@ module.exports = {
         const user = interaction.options.getUser('user', true);
         const reason = interaction.options.getString('reason');
         const result = await runKick(interaction.guild, interaction.member, user.id, reason);
-        if (result.error) {
-            return interaction.reply({ embeds: [errorEmbed(result.error)], ephemeral: true });
-        }
-        return interaction.reply({ embeds: [result.embed] });
+        if (result.error) return replyAuto(interaction, { embeds: [errorEmbed(result.error)], ephemeral: true });
+        return replyAuto(interaction, { embeds: [result.embed] }, 5000);
     },
 
     async executePrefix(message, args) {
-        if (!args[0]) {
-            return message.reply({ embeds: [errorEmbed('Usage: `!kick <@user|userId> [reason]`')] });
-        }
+        if (!args[0]) return replyAuto(message, { embeds: [errorEmbed('Usage: `!kick <@user|userId> [reason]`')] }, 5000);
         const reason = args.slice(1).join(' ');
         const result = await runKick(message.guild, message.member, args[0], reason);
-        if (result.error) {
-            return message.reply({ embeds: [errorEmbed(result.error)] });
-        }
-        return message.reply({ embeds: [result.embed] });
+        if (result.error) return replyAuto(message, { embeds: [errorEmbed(result.error)] }, 5000);
+        return replyAuto(message, { embeds: [result.embed] }, 5000);
     }
 };
