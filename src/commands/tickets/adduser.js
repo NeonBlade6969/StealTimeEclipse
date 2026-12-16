@@ -30,6 +30,7 @@ async function addUserToTicket(channel, moderatorMember, targetInput) {
 
 module.exports = {
     name: 'adduser',
+    aliases: ['add'],
     description: 'Add a member to the current ticket channel',
     data: new SlashCommandBuilder()
         .setName('adduser')
@@ -47,7 +48,7 @@ module.exports = {
 
     async executePrefix(message, args) {
         if (!args[0]) {
-            return message.reply({ embeds: [errorEmbed('Usage: `!adduser <@user|userId>`')] });
+            return message.reply({ embeds: [errorEmbed('Usage: `!add <@user|userId>`')] });
         }
         const result = await addUserToTicket(message.channel, message.member, args[0]);
         if (result.error) {

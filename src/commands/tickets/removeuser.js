@@ -29,6 +29,7 @@ async function removeUserFromTicket(channel, moderatorMember, targetInput) {
 
 module.exports = {
     name: 'removeuser',
+    aliases: ['remove'],
     description: 'Remove a member from the current ticket channel',
     data: new SlashCommandBuilder()
         .setName('removeuser')
@@ -46,7 +47,7 @@ module.exports = {
 
     async executePrefix(message, args) {
         if (!args[0]) {
-            return message.reply({ embeds: [errorEmbed('Usage: `!removeuser <@user|userId>`')] });
+            return message.reply({ embeds: [errorEmbed('Usage: `!remove <@user|userId>`')] });
         }
         const result = await removeUserFromTicket(message.channel, message.member, args[0]);
         if (result.error) {
