@@ -10,42 +10,40 @@ function buildHelpEmbed() {
         color: config.colors.primary,
         fields: [
             {
-                name: 'Moderation',
+                name: 'Moderation & Security',
                 value: [
-                    `\`${p}ban <@user> [reason]\` — Ban a member`,
-                    `\`${p}unban <userId> [reason]\` — Unban a user`,
-                    `\`${p}kick <@user> [reason]\` — Kick a member`,
-                    `\`${p}timeout <@user> <duration> [reason]\` — Timeout a member`,
-                    `\`${p}untimeout <@user> [reason]\` — Remove a timeout`,
-                    `\`${p}warn <@user> <reason>\` — Warn a member`,
-                    `\`${p}clearwarnings <@user>\` — Clear a user's warnings`
+                    `\`${p}ban\`, \`${p}unban\`, \`${p}tempban\`, \`${p}kick\`, \`${p}timeout\`, \`${p}untimeout\``,
+                    `\`${p}warn\`, \`${p}clearwarnings\`, \`${p}purge\`, \`${p}slowmode\`, \`${p}nick\``,
+                    `\`${p}lock\`, \`${p}unlock\`, \`${p}lockall\`, \`${p}dehoist\`, \`${p}strike\``,
+                    `\`${p}quarantine\`, \`${p}unquarantine\`, \`${p}antiraid\`, \`${p}verifyuser\``,
+                    `\`${p}note\`, \`${p}notes\`, \`${p}altcheck\``
                 ].join('\n')
             },
             {
-                name: 'Logs & Warnings',
+                name: 'Logs & Cases',
+                value: `\`${p}banlogs\`, \`${p}kicklogs\`, \`${p}timeoutlogs\`, \`${p}warninglogs\`, \`${p}viewwarnings\`, \`${p}modstats\`, \`${p}case\`, \`${p}reason\``
+            },
+            {
+                name: 'Roles & Admin',
                 value: [
-                    `\`${p}banlogs [moderator]\` — View recent bans or filter by moderator`,
-                    `\`${p}kicklogs [moderator]\` — View recent kicks or filter by moderator`,
-                    `\`${p}timeoutlogs [moderator]\` — View recent timeouts or filter by moderator`,
-                    `\`${p}warninglogs [moderator]\` — View recent warnings or filter by moderator`,
-                    `\`${p}viewwarnings [@user]\` — View your own or another player's warnings`
+                    `\`${p}role\`, \`${p}rolecreate\`, \`${p}roledelete\`, \`${p}rolecolor\`, \`${p}temprole\`, \`${p}massrole\`, \`${p}roleinfo\``,
+                    `\`${p}setgreeting\`, \`${p}autorole\`, \`${p}setmodlog\`, \`${p}setbotchannel\`, \`${p}verify\`, \`${p}tempvc\``,
+                    `\`${p}say\`, \`${p}embed\`, \`${p}announce\`, \`${p}edit\`, \`${p}sticky\`, \`${p}unsticky\`, \`${p}tag\`, \`${p}stealemoji\``
                 ].join('\n')
             },
             {
-                name: 'Roles, Greeting & Messaging',
+                name: 'Tickets & Staff',
                 value: [
-                    `\`${p}role <add|remove> <@user> <@role>\` — Manage member roles`,
-                    `\`${p}setgreeting <#channel> <message>\` — Set welcome greeting (\`off\` to disable)`,
-                    `\`${p}say [#channel] <message>\` — Send a message as the bot`,
-                    `\`${p}embed [#channel] <title> | <description> | [color]\` — Send an embed`
+                    `\`${p}setuptickets\`, \`${p}claim\`, \`${p}close\`, \`${p}add\`, \`${p}remove\`, \`${p}rename\`, \`${p}priority\`, \`${p}ticketblacklist\``,
+                    `\`${p}modmail\`, \`${p}duty\`, \`${p}stafflist\`, \`${p}report\`, \`${p}reports\``
                 ].join('\n')
             },
             {
-                name: 'Tickets',
+                name: 'Community, Utility & Roblox',
                 value: [
-                    `\`/setuptickets\` / \`${p}setuptickets <#channel> <categoryId> <name> | <description>\``,
-                    `\`${p}close\` — Close the current ticket channel`,
-                    `\`${p}adduser <@user>\` / \`${p}removeuser <@user>\` — Manage ticket members`
+                    `\`${p}userinfo\`, \`${p}serverinfo\`, \`${p}avatar\`, \`${p}ping\`, \`${p}uptime\`, \`${p}boosters\`, \`${p}invites\`, \`${p}inviteleaderboard\``,
+                    `\`${p}poll\`, \`${p}suggest\`, \`${p}starboard\`, \`${p}afk\`, \`${p}remind\`, \`${p}giveaway\`, \`${p}reroll\`, \`${p}endnow\``,
+                    `\`${p}dailyreward\`, \`${p}dailyrewardreset\`, \`${p}unlinkroblox\`, \`${p}testsword\``
                 ].join('\n')
             }
         ]
