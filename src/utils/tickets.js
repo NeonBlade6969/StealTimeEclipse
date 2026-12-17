@@ -120,6 +120,14 @@ async function sendTicketPanel(channel, name, description) {
 
 const TICKET_REVIEW_CHANNEL_ID = '1583127236540633232';
 
+const TICKET_CATEGORY_IDS = {
+    support: '1582858288758788156',
+    bug_report: '1582858947210121248',
+    tester_app: '1582867687401594960',
+    staff_app: '1582867722620903474',
+    partner_app: '1583109169765163048'
+};
+
 const MODAL_CONFIGS = {
     staff_app: {
         title: 'Staff Application',
@@ -311,14 +319,17 @@ async function handleTicketReviewAction(interaction) {
 
     if (action === 'create') {
         const panel = getTicketPanel(interaction.guild.id);
-        if (!panel || !panel.categoryId) {
+        const categoryId = TICKET_CATEGORY_IDS[ticketType] || panel?.categoryId;
+        if (!categoryId) {
             return interaction.reply({
                 embeds: [errorEmbed('Tickets are not configured (`!setuptickets`).')],
                 ephemeral: true
             });
         }
 
-        const category = interaction.guild.channels.cache.get(panel.categoryId);
+        const category =
+            interaction.guild.channels.cache.get(categoryId) ||
+            (await interaction.guild.channels.fetch(categoryId).catch(() => null));
         if (!category || category.type !== ChannelType.GuildCategory) {
             return interaction.reply({
                 embeds: [errorEmbed('Configured ticket category no longer exists.')],
