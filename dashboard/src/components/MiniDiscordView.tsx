@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChannelInfo } from './types';
 
 interface DiscordMessage {
@@ -13,6 +13,7 @@ interface DiscordMessage {
     avatar: string | null;
     bot?: boolean;
   };
+  attachments?: Array<{ id: string; url: string; filename: string }>;
   embeds?: Array<{ title?: string; description?: string; color?: number }>;
   referenced_message?: { id: string; author?: { username: string }; content?: string } | null;
 }
@@ -21,6 +22,10 @@ interface MemberInfo {
   user: { id: string; username: string; avatar: string | null; bot?: boolean };
   nick?: string | null;
   roles: string[];
+}
+
+function avatarUrl(id: string, avatar: string | null): string | null {
+  return avatar ? `https://cdn.discordapp.com/avatars/${id}/${avatar}.png?size=64` : null;
 }
 
 export default function MiniDiscordView({
@@ -34,8 +39,11 @@ export default function MiniDiscordView({
   channels: ChannelInfo[];
   onToast: (type: 'ok' | 'err', msg: string) => void;
 }) {
-  const textChannels = channels.filter((c) => c.type === 0 || c.type === 5);
-  const [selectedChannel, setSelectedChannel] = useState<string>(textChannels[0]?.id || '');
+  const categories = channels.filter((c) => c.type === 4);
+  const selectableChannels = channels.filter((c) => c.type === 0 || c.type === 5);
+  const voiceChannels = channels.filter((c) => c.type === 2 || c.type === 13);
+
+  const [selectedChannel, setSelectedChannel] = useState<string>(selectableChannels[0]?.id || '');
   const [messages, setMessages] = useState<DiscordMessage[]>([]);
   const [members, setMembers] = useState<MemberInfo[]>([]);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
@@ -47,18 +55,31 @@ export default function MiniDiscordView({
   const [replyTo, setReplyTo] = useState<DiscordMessage | null>(null);
   const [editingMsg, setEditingMsg] = useState<DiscordMessage | null>(null);
 
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const shouldScrollRef = useRef(true);
+
   useEffect(() => {
-    if (!selectedChannel && textChannels.length > 0) {
-      setSelectedChannel(textChannels[0].id);
+    if (!selectedChannel && selectableChannels.length > 0) {
+      setSelectedChannel(selectableChannels[0].id);
     }
-  }, [textChannels, selectedChannel]);
+  }, [selectableChannels, selectedChannel]);
+
+  const scrollToBottom = useCallback(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, []);
 
   const loadMessages = useCallback(async () => {
     if (!selectedChannel) return;
     try {
       const res = await fetch(`/api/discord/messages?channelId=${selectedChannel}`);
       const data = await res.json();
-      if (Array.isArray(data.messages)) setMessages(data.messages);
+      if (Array.isArray(data.messages)) {
+        setMessages(data.messages);
+        if (shouldScrollRef.current) {
+          shouldScrollRef.current = false;
+          setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'auto' }), 40);
+        }
+      }
     } catch {
       // ignore polling errors
     }
@@ -66,6 +87,7 @@ export default function MiniDiscordView({
 
   useEffect(() => {
     if (!selectedChannel) return;
+    shouldScrollRef.current = true;
     setLoadingMsgs(true);
     loadMessages().finally(() => setLoadingMsgs(false));
     const timer = setInterval(loadMessages, 4000);
@@ -131,6 +153,7 @@ export default function MiniDiscordView({
       setInput('');
       setEmbedTitle('');
       setReplyTo(null);
+      shouldScrollRef.current = true;
       await loadMessages();
     } catch (err) {
       onToast('err', err instanceof Error ? err.message : 'Failed to send message');
@@ -168,105 +191,153 @@ export default function MiniDiscordView({
     if (res.ok) onToast('ok', `Reacted with ${emoji}`);
   }
 
+  const renderChannelButton = (ch: ChannelInfo) => (
+    <button
+      key={ch.id}
+      onClick={() => setSelectedChannel(ch.id)}
+      className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors duration-150 ${
+        selectedChannel === ch.id
+          ? 'bg-[#404249] font-medium text-white'
+          : 'text-zinc-400 hover:bg-[#35373c] hover:text-zinc-200'
+      }`}
+    >
+      <span className="text-zinc-500">{ch.type === 5 ? '📢' : '#'}</span>
+      <span className="truncate">{ch.name}</span>
+    </button>
+  );
+
   return (
-    <div className="grid h-[74vh] grid-cols-12 overflow-hidden rounded-xl border border-[#1e1f22] bg-[#313338]">
-      <div className="col-span-3 overflow-y-auto border-r border-[#1e1f22] bg-[#2b2d31] p-3">
-        <p className="mb-2 px-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">Text Channels</p>
-        <div className="space-y-0.5">
-          {textChannels.map((ch) => (
-            <button
-              key={ch.id}
-              onClick={() => setSelectedChannel(ch.id)}
-              className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition ${
-                selectedChannel === ch.id
-                  ? 'bg-[#404249] font-medium text-white'
-                  : 'text-zinc-400 hover:bg-[#35373c] hover:text-zinc-200'
-              }`}
-            >
-              <span className="text-zinc-500">#</span>
-              <span className="truncate">{ch.name}</span>
-            </button>
-          ))}
-        </div>
+    <div className="animate-panel grid h-[calc(100vh-8.5rem)] min-h-0 grid-cols-12 overflow-hidden rounded-xl border border-[#1e1f22] bg-[#313338] shadow-2xl">
+      <div className="col-span-3 min-h-0 overflow-y-auto border-r border-[#1e1f22] bg-[#2b2d31] p-3">
+        {selectableChannels.filter((c) => !c.parent_id).length > 0 && (
+          <div className="mb-3 space-y-0.5">
+            {selectableChannels.filter((c) => !c.parent_id).map(renderChannelButton)}
+          </div>
+        )}
+
+        {categories.map((cat) => {
+          const children = selectableChannels.filter((c) => c.parent_id === cat.id);
+          const vChildren = voiceChannels.filter((c) => c.parent_id === cat.id);
+          if (children.length === 0 && vChildren.length === 0) return null;
+          return (
+            <div key={cat.id} className="mb-3">
+              <p className="mb-1 px-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                {cat.name}
+              </p>
+              <div className="space-y-0.5">
+                {children.map(renderChannelButton)}
+                {vChildren.map((vc) => (
+                  <div key={vc.id} className="flex items-center gap-2 px-2.5 py-1 text-xs text-zinc-500">
+                    <span>🔊</span>
+                    <span className="truncate">{vc.name}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
       </div>
 
-      <div className="col-span-6 flex flex-col border-r border-[#1e1f22] bg-[#313338]">
-        <div className="flex items-center justify-between border-b border-[#1e1f22] px-4 py-3">
+      <div className="col-span-6 flex min-h-0 flex-col border-r border-[#1e1f22] bg-[#313338]">
+        <div className="flex shrink-0 items-center justify-between border-b border-[#1e1f22] bg-[#313338]/90 px-4 py-3 backdrop-blur">
           <div className="flex items-center gap-2">
             <span className="text-zinc-400">#</span>
             <span className="font-semibold text-white">
-              {textChannels.find((c) => c.id === selectedChannel)?.name || 'select-channel'}
+              {selectableChannels.find((c) => c.id === selectedChannel)?.name || 'select-channel'}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={triggerTyping}
-            className="rounded bg-[#2b2d31] px-2.5 py-1 text-xs text-zinc-300 hover:bg-[#3b3d44]"
-          >
-            ⌨️ Typing
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={scrollToBottom}
+              className="rounded bg-[#2b2d31] px-2.5 py-1 text-xs text-zinc-300 transition hover:bg-[#3b3d44]"
+            >
+              ↓ Latest
+            </button>
+            <button
+              type="button"
+              onClick={triggerTyping}
+              className="rounded bg-[#2b2d31] px-2.5 py-1 text-xs text-zinc-300 transition hover:bg-[#3b3d44]"
+            >
+              ⌨️ Typing
+            </button>
+          </div>
         </div>
 
-        <div className="flex-1 space-y-3 overflow-y-auto p-4">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
           {loadingMsgs ? (
             <p className="text-sm text-zinc-400">Loading messages...</p>
           ) : messages.length === 0 ? (
             <p className="text-sm text-zinc-400">No messages in this channel.</p>
           ) : (
-            messages.map((msg) => (
-              <div key={msg.id} className="group relative rounded-md px-2 py-1 hover:bg-[#2e3035]">
-                {msg.referenced_message && (
-                  <div className="mb-1 flex items-center gap-1.5 text-xs text-zinc-400">
-                    <span>↳ Replying to @{msg.referenced_message.author?.username || 'user'}</span>
-                  </div>
-                )}
-                <div className="flex items-start gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#5865F2] text-xs font-bold text-white">
-                    {msg.author.username.slice(0, 2).toUpperCase()}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold text-white">{msg.author.username}</span>
-                      {msg.author.bot && (
-                        <span className="rounded bg-[#5865F2] px-1.5 py-0.5 text-[10px] font-bold text-white">APP</span>
-                      )}
-                      <span className="text-[11px] text-zinc-500">
-                        {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </span>
+            messages.map((msg) => {
+              const av = avatarUrl(msg.author.id, msg.author.avatar);
+              return (
+                <div key={msg.id} className="group relative rounded-md px-2 py-1.5 transition-colors duration-100 hover:bg-[#2e3035]">
+                  {msg.referenced_message && (
+                    <div className="mb-1 flex items-center gap-1.5 text-xs text-zinc-400">
+                      <span>↳ Replying to @{msg.referenced_message.author?.username || 'user'}</span>
                     </div>
-                    {msg.content && <p className="whitespace-pre-wrap text-sm text-zinc-200">{msg.content}</p>}
-                    {msg.embeds?.map((em, i) => (
-                      <div key={i} className="mt-1.5 rounded bg-[#2b2d31] p-3" style={{ borderLeft: '4px solid #7B2CBF' }}>
-                        {em.title && <div className="text-sm font-semibold text-white">{em.title}</div>}
-                        {em.description && <div className="mt-1 whitespace-pre-wrap text-xs text-zinc-300">{em.description}</div>}
+                  )}
+                  <div className="flex items-start gap-3">
+                    {av ? (
+                      <img src={av} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover" />
+                    ) : (
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#5865F2] text-xs font-bold text-white">
+                        {msg.author.username.slice(0, 2).toUpperCase()}
                       </div>
-                    ))}
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold text-white">{msg.author.username}</span>
+                        {msg.author.bot && (
+                          <span className="rounded bg-[#5865F2] px-1.5 py-0.5 text-[10px] font-bold text-white">APP</span>
+                        )}
+                        <span className="text-[11px] text-zinc-500">
+                          {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      </div>
+                      {msg.content && <p className="whitespace-pre-wrap break-words text-sm text-zinc-200">{msg.content}</p>}
+                      {msg.attachments?.map((att) => (
+                        <a key={att.id} href={att.url} target="_blank" rel="noreferrer" className="mt-1 inline-block text-xs text-[#00a8fc] underline">
+                          📎 {att.filename}
+                        </a>
+                      ))}
+                      {msg.embeds?.map((em, i) => (
+                        <div key={i} className="mt-1.5 rounded bg-[#2b2d31] p-3" style={{ borderLeft: '4px solid #7B2CBF' }}>
+                          {em.title && <div className="text-sm font-semibold text-white">{em.title}</div>}
+                          {em.description && <div className="mt-1 whitespace-pre-wrap text-xs text-zinc-300">{em.description}</div>}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="absolute right-2 top-1 hidden gap-1 rounded border border-[#1e1f22] bg-[#2b2d31] p-1 shadow-lg group-hover:flex">
+                    <button onClick={() => setReplyTo(msg)} className="px-1.5 text-xs text-zinc-300 hover:text-white" title="Reply">↩️</button>
+                    <button onClick={() => reactMessage(msg.id, '👍')} className="px-1.5 text-xs text-zinc-300 hover:text-white" title="React 👍">👍</button>
+                    <button onClick={() => reactMessage(msg.id, '🔥')} className="px-1.5 text-xs text-zinc-300 hover:text-white" title="React 🔥">🔥</button>
+                    {msg.author.id === botId && (
+                      <button
+                        onClick={() => {
+                          setEditingMsg(msg);
+                          setInput(msg.content);
+                        }}
+                        className="px-1.5 text-xs text-zinc-300 hover:text-white"
+                        title="Edit"
+                      >
+                        ✏️
+                      </button>
+                    )}
+                    <button onClick={() => deleteMessage(msg.id)} className="px-1.5 text-xs text-red-400 hover:text-red-300" title="Delete">🗑️</button>
                   </div>
                 </div>
-
-                <div className="absolute right-2 top-1 hidden gap-1 rounded border border-[#1e1f22] bg-[#2b2d31] p-1 group-hover:flex">
-                  <button onClick={() => setReplyTo(msg)} className="px-1.5 text-xs text-zinc-300 hover:text-white" title="Reply">↩️</button>
-                  <button onClick={() => reactMessage(msg.id, '👍')} className="px-1.5 text-xs text-zinc-300 hover:text-white" title="React">👍</button>
-                  {msg.author.id === botId && (
-                    <button
-                      onClick={() => {
-                        setEditingMsg(msg);
-                        setInput(msg.content);
-                      }}
-                      className="px-1.5 text-xs text-zinc-300 hover:text-white"
-                      title="Edit"
-                    >
-                      ✏️
-                    </button>
-                  )}
-                  <button onClick={() => deleteMessage(msg.id)} className="px-1.5 text-xs text-red-400 hover:text-red-300" title="Delete">🗑️</button>
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
+          <div ref={bottomRef} />
         </div>
 
-        <form onSubmit={handleSend} className="border-t border-[#1e1f22] bg-[#2b2d31] p-3">
+        <form onSubmit={handleSend} className="shrink-0 border-t border-[#1e1f22] bg-[#2b2d31] p-3">
           {(replyTo || editingMsg) && (
             <div className="mb-2 flex items-center justify-between rounded bg-[#1e1f22] px-3 py-1 text-xs text-zinc-300">
               <span>{editingMsg ? 'Editing bot message' : `Replying to ${replyTo?.author.username}`}</span>
@@ -289,7 +360,7 @@ export default function MiniDiscordView({
                 key={m}
                 type="button"
                 onClick={() => setMode(m)}
-                className={`rounded px-2.5 py-1 text-xs font-medium capitalize ${
+                className={`rounded px-2.5 py-1 text-xs font-medium capitalize transition ${
                   mode === m ? 'bg-[#5865F2] text-white' : 'bg-[#1e1f22] text-zinc-400 hover:text-white'
                 }`}
               >
@@ -319,33 +390,42 @@ export default function MiniDiscordView({
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={`Message #${textChannels.find((c) => c.id === selectedChannel)?.name || 'channel'} as bot...`}
-              className="flex-1 rounded-lg bg-[#383a40] px-3 py-2 text-sm text-white placeholder-zinc-400 focus:outline-none"
+              placeholder={`Message #${selectableChannels.find((c) => c.id === selectedChannel)?.name || 'channel'} as bot...`}
+              className="flex-1 rounded-lg bg-[#383a40] px-3 py-2 text-sm text-white placeholder-zinc-400 focus:outline-none focus:ring-1 focus:ring-[#5865F2]"
             />
-            <button type="submit" className="rounded-lg bg-[#5865F2] px-4 py-2 text-sm font-semibold text-white hover:bg-[#4752C4]">
+            <button type="submit" className="rounded-lg bg-[#5865F2] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#4752C4]">
               {editingMsg ? 'Save' : 'Send'}
             </button>
           </div>
         </form>
       </div>
 
-      <div className="col-span-3 overflow-y-auto bg-[#2b2d31] p-3">
+      <div className="col-span-3 min-h-0 overflow-y-auto bg-[#2b2d31] p-3">
         <p className="mb-2 px-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
           Members ({members.length})
         </p>
         <div className="space-y-1.5">
-          {members.map((m) => (
-            <div key={m.user.id} className="flex items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-[#35373c]">
-              <div className="relative flex h-7 w-7 items-center justify-center rounded-full bg-[#5865F2] text-[10px] font-bold text-white">
-                {(m.nick || m.user.username).slice(0, 2).toUpperCase()}
-                <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#2b2d31] bg-emerald-500" />
+          {members.map((m) => {
+            const av = avatarUrl(m.user.id, m.user.avatar);
+            return (
+              <div key={m.user.id} className="flex items-center gap-2.5 rounded-md px-2 py-1.5 transition hover:bg-[#35373c]">
+                <div className="relative h-7 w-7 shrink-0">
+                  {av ? (
+                    <img src={av} alt="" className="h-7 w-7 rounded-full object-cover" />
+                  ) : (
+                    <div className="flex h-7 w-7 items-center justify-center rounded-full bg-[#5865F2] text-[10px] font-bold text-white">
+                      {(m.nick || m.user.username).slice(0, 2).toUpperCase()}
+                    </div>
+                  )}
+                  <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#2b2d31] bg-emerald-500" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm text-zinc-200">{m.nick || m.user.username}</p>
+                  {m.user.bot && <span className="text-[10px] font-semibold text-[#5865F2]">BOT</span>}
+                </div>
               </div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm text-zinc-200">{m.nick || m.user.username}</p>
-                {m.user.bot && <span className="text-[10px] text-[#5865F2]">BOT</span>}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>
