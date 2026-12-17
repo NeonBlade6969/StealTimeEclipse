@@ -3,7 +3,7 @@ import { COOKIE_NAME, isAdminUser, signSession } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
   const code = req.nextUrl.searchParams.get('code');
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin;
 
   if (!code) {
     return NextResponse.redirect(`${appUrl}/?error=missing_code`);
