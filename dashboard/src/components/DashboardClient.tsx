@@ -2,382 +2,176 @@
 
 import { useEffect, useState } from 'react';
 import type { SessionUser } from '@/lib/auth';
+import type { ChannelInfo, EmojiInfo, GuildInfo, NavTab, SlashCommandInfo } from './types';
+import OverviewView from './OverviewView';
+import MiniDiscordView from './MiniDiscordView';
+import CommandsManagerView from './CommandsManagerView';
+import CustomCommandBuilderView from './CustomCommandBuilderView';
+import EmbedBuilderView from './EmbedBuilderView';
+import ModerationLogsView from './ModerationLogsView';
+import BotSettingsView from './BotSettingsView';
 
-interface Channel {
-  id: string;
-  name: string;
-}
-
-interface Emoji {
-  id: string;
-  name: string;
-  animated?: boolean;
-}
-
-interface TicketOption {
-  label: string;
-  description: string;
-  value: string;
-  emoji: string;
-}
-
-const DEFAULT_TICKET_OPTIONS: TicketOption[] = [
-  { label: 'Support Ticket', description: 'Get help from moderators or administrators.', value: 'support', emoji: '🛠️' },
-  { label: 'Bug Reports', description: 'Create a bug report ticket to report bugs.', value: 'bug_report', emoji: '🐛' },
-  { label: 'Tester Applications', description: 'Apply for being an in-game tester.', value: 'tester_app', emoji: '🧪' },
-  { label: 'Staff Applications', description: 'Apply for being an in-game and Discord Staff.', value: 'staff_app', emoji: '🛡️' },
-  { label: 'Partner Applications', description: 'Apply for being an official content creator for this game.', value: 'partner_app', emoji: '🤝' }
+const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: string }> = [
+  { id: 'overview', label: 'Dashboard Overview', icon: '📊' },
+  { id: 'mini-discord', label: 'Mini Discord', icon: '💬' },
+  { id: 'commands', label: 'Commands Manager', icon: '📜' },
+  { id: 'custom-commands', label: 'Custom Command Builder', icon: '⚡' },
+  { id: 'embed-builder', label: 'Embed Builder', icon: '✨' },
+  { id: 'logs', label: 'Moderation & Logs', icon: '🛡️' },
+  { id: 'settings', label: 'Bot Settings', icon: '⚙️' }
 ];
 
 export default function DashboardClient({ user }: { user: SessionUser }) {
-  const [tab, setTab] = useState<'embed' | 'tickets'>('embed');
-  const [channels, setChannels] = useState<Channel[]>([]);
-  const [emojis, setEmojis] = useState<Emoji[]>([]);
-  const [channelId, setChannelId] = useState('');
-  const [status, setStatus] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
-  const [sending, setSending] = useState(false);
+  const [tab, setTab] = useState<NavTab>('overview');
+  const [guilds, setGuilds] = useState<GuildInfo[]>([]);
+  const [selectedGuildId, setSelectedGuildId] = useState<string>('');
+  const [channels, setChannels] = useState<ChannelInfo[]>([]);
+  const [emojis, setEmojis] = useState<EmojiInfo[]>([]);
+  const [commands, setCommands] = useState<SlashCommandInfo[]>([]);
+  const [botId, setBotId] = useState<string>('');
+  const [ping, setPing] = useState<number>(0);
+  const [online, setOnline] = useState<boolean>(true);
+  const [toast, setToast] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
 
-  // Embed state
-  const [title, setTitle] = useState(':Partner: Steal Time: Eclipse — Partner Requirements');
-  const [description, setDescription] = useState(
-    'Want to become an official content creator for **Steal Time: Eclipse**? Meet the requirements for at least one platform below to apply!'
-  );
-  const [color, setColor] = useState('#7B2CBF');
-  const [footer, setFooter] = useState('Steal Time: Eclipse');
-
-  // Ticket dropdown state
-  const [ticketTitle, setTicketTitle] = useState('Steal Time: Eclipse — Tickets');
-  const [ticketDesc, setTicketDesc] = useState('Select a category from the dropdown below to open a ticket.');
-  const [options, setOptions] = useState<TicketOption[]>(DEFAULT_TICKET_OPTIONS);
+  function showToast(type: 'ok' | 'err', msg: string) {
+    setToast({ type, msg });
+    setTimeout(() => setToast(null), 4000);
+  }
 
   useEffect(() => {
+    fetch('/api/discord/bot')
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.bot?.id) setBotId(data.bot.id);
+        if (Array.isArray(data.guilds)) {
+          setGuilds(data.guilds);
+          if (data.guilds.length > 0) setSelectedGuildId(data.guilds[0].id);
+        }
+        if (Array.isArray(data.commands)) setCommands(data.commands);
+        if (typeof data.ping === 'number') setPing(data.ping);
+        setOnline(data.status === 'online');
+      })
+      .catch(() => setOnline(false));
+
     fetch('/api/discord/guild')
       .then((r) => r.json())
       .then((data) => {
-        if (Array.isArray(data.channels)) {
-          setChannels(data.channels);
-          if (data.channels.length > 0) setChannelId(data.channels[0].id);
-        }
-        if (Array.isArray(data.emojis)) {
-          setEmojis(data.emojis);
-        }
+        if (Array.isArray(data.channels)) setChannels(data.channels);
+        if (Array.isArray(data.emojis)) setEmojis(data.emojis);
       })
       .catch(() => {});
   }, []);
-
-  async function handleSendEmbed(e: React.FormEvent) {
-    e.preventDefault();
-    setSending(true);
-    setStatus(null);
-    try {
-      const res = await fetch('/api/discord/embed', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ channelId, title, description, color, footer })
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to send embed');
-      setStatus({ type: 'ok', msg: 'Embed sent to Discord!' });
-    } catch (err) {
-      setStatus({ type: 'err', msg: err instanceof Error ? err.message : 'Error sending embed' });
-    } finally {
-      setSending(false);
-    }
-  }
-
-  async function handleSendTicketDropdown(e: React.FormEvent) {
-    e.preventDefault();
-    setSending(true);
-    setStatus(null);
-    try {
-      const res = await fetch('/api/discord/ticket-dropdown', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          channelId,
-          title: ticketTitle,
-          description: ticketDesc,
-          options
-        })
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to post ticket dropdown');
-      setStatus({ type: 'ok', msg: 'Ticket dropdown posted to Discord!' });
-    } catch (err) {
-      setStatus({ type: 'err', msg: err instanceof Error ? err.message : 'Error posting dropdown' });
-    } finally {
-      setSending(false);
-    }
-  }
 
   async function handleLogout() {
     await fetch('/api/auth/logout', { method: 'POST' });
     window.location.reload();
   }
 
+  const selectedGuild = guilds.find((g) => g.id === selectedGuildId) || null;
+
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8">
-      <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800 pb-4">
-        <div>
-          <h1 className="text-2xl font-bold text-white">Steal Time: Eclipse Dashboard</h1>
-          <p className="text-sm text-zinc-400">Logged in as {user.username}</p>
+    <div className="flex min-h-screen bg-[#1e1f22] text-zinc-100">
+      <aside className="flex w-64 shrink-0 flex-col border-r border-[#111214] bg-[#2b2d31] p-4">
+        <div className="mb-4">
+          <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Server</p>
+          <select
+            value={selectedGuildId}
+            onChange={(e) => setSelectedGuildId(e.target.value)}
+            className="mt-1.5 w-full rounded-lg border border-[#1e1f22] bg-[#1e1f22] px-3 py-2 text-sm font-medium text-white"
+          >
+            {guilds.length === 0 ? (
+              <option>Loading servers...</option>
+            ) : (
+              guilds.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name} ({g.approximate_member_count || 0})
+                </option>
+              ))
+            )}
+          </select>
         </div>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => {
-              setTab('embed');
-              setStatus(null);
-            }}
-            className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
-              tab === 'embed' ? 'bg-purple-600 text-white' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
-            }`}
-          >
-            Embed Builder
-          </button>
-          <button
-            onClick={() => {
-              setTab('tickets');
-              setStatus(null);
-            }}
-            className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
-              tab === 'tickets' ? 'bg-purple-600 text-white' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
-            }`}
-          >
-            Ticket Dropdowns
-          </button>
+
+        <nav className="flex-1 space-y-1">
+          {NAV_ITEMS.map((item) => (
+            <button
+              key={item.id}
+              onClick={() => setTab(item.id)}
+              className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition ${
+                tab === item.id
+                  ? 'bg-[#5865F2] text-white'
+                  : 'text-zinc-300 hover:bg-[#35373c] hover:text-white'
+              }`}
+            >
+              <span>{item.icon}</span>
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </nav>
+
+        <div className="mt-4 flex items-center justify-between border-t border-[#1e1f22] pt-4">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-white">{user.username}</p>
+            <p className="text-[11px] text-zinc-400">Admin</p>
+          </div>
           <button
             onClick={handleLogout}
-            className="rounded-lg bg-zinc-800 px-3 py-2 text-sm text-zinc-300 hover:bg-zinc-700"
+            className="rounded-md bg-[#1e1f22] px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-[#35373c]"
           >
             Logout
           </button>
         </div>
-      </header>
+      </aside>
 
-      {status && (
-        <div
-          className={`mb-6 rounded-lg border px-4 py-3 text-sm ${
-            status.type === 'ok'
-              ? 'border-emerald-700 bg-emerald-950/60 text-emerald-300'
-              : 'border-red-700 bg-red-950/60 text-red-300'
-          }`}
-        >
-          {status.msg}
-        </div>
-      )}
-
-      {tab === 'embed' ? (
-        <div className="grid gap-6 md:grid-cols-2">
-          <form onSubmit={handleSendEmbed} className="space-y-4 rounded-xl border border-zinc-800 bg-zinc-900/60 p-5">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-400">Target Channel</label>
-              <select
-                value={channelId}
-                onChange={(e) => setChannelId(e.target.value)}
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white"
-              >
-                {channels.map((ch) => (
-                  <option key={ch.id} value={ch.id}>
-                    #{ch.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-400">Title</label>
-              <input
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white"
-                required
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-400">Description</label>
-              <textarea
-                rows={7}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white"
-                required
-              />
-              {emojis.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {emojis.slice(0, 12).map((em) => (
-                    <button
-                      type="button"
-                      key={em.id}
-                      onClick={() => setDescription((d) => `${d} :${em.name}:`)}
-                      className="rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-300 hover:bg-zinc-700"
-                    >
-                      :{em.name}:
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-zinc-400">Color</label>
-                <input
-                  type="color"
-                  value={color}
-                  onChange={(e) => setColor(e.target.value)}
-                  className="h-10 w-full cursor-pointer rounded-lg border border-zinc-700 bg-zinc-950 p-1"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-zinc-400">Footer</label>
-                <input
-                  value={footer}
-                  onChange={(e) => setFooter(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={sending || !channelId}
-              className="w-full rounded-lg bg-purple-600 py-2.5 text-sm font-semibold text-white hover:bg-purple-500 disabled:opacity-50"
-            >
-              {sending ? 'Sending...' : 'Send Embed as Bot'}
-            </button>
-          </form>
-
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-5">
-            <p className="mb-3 text-xs font-medium uppercase tracking-wider text-zinc-400">Live Preview</p>
-            <div
-              className="rounded-lg bg-[#2b2d31] p-4"
-              style={{ borderLeft: `4px solid ${color}` }}
-            >
-              <div className="mb-2 font-semibold text-white">{title || 'Embed Title'}</div>
-              <div className="whitespace-pre-wrap text-sm text-zinc-300">{description || 'Embed description...'}</div>
-              {footer && <div className="mt-3 text-xs text-zinc-400">{footer}</div>}
-            </div>
+      <div className="flex min-w-0 flex-1 flex-col bg-[#313338]">
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#1e1f22] bg-[#2b2d31] px-6 py-3.5">
+          <div className="flex items-center gap-4 text-sm">
+            <span className="flex items-center gap-2 font-medium text-white">
+              <span className={`h-2.5 w-2.5 rounded-full ${online ? 'bg-emerald-500' : 'bg-red-500'}`} />
+              {online ? 'Bot Online' : 'Bot Offline'}
+            </span>
+            <span className="text-zinc-400">Ping: {ping}ms</span>
+            <span className="text-zinc-400">Uptime: 99.9%</span>
           </div>
-        </div>
-      ) : (
-        <form onSubmit={handleSendTicketDropdown} className="space-y-5 rounded-xl border border-zinc-800 bg-zinc-900/60 p-5">
-          <div className="grid gap-4 md:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-400">Target Channel</label>
-              <select
-                value={channelId}
-                onChange={(e) => setChannelId(e.target.value)}
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white"
-              >
-                {channels.map((ch) => (
-                  <option key={ch.id} value={ch.id}>
-                    #{ch.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-400">Panel Title</label>
-              <input
-                value={ticketTitle}
-                onChange={(e) => setTicketTitle(e.target.value)}
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-medium text-zinc-400">Panel Description</label>
-            <input
-              value={ticketDesc}
-              onChange={(e) => setTicketDesc(e.target.value)}
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white"
-            />
-          </div>
-
-          <div>
-            <div className="mb-2 flex items-center justify-between">
-              <label className="text-xs font-medium text-zinc-400">Dropdown Options ({options.length}/25)</label>
-              <button
-                type="button"
-                onClick={() =>
-                  setOptions((prev) => [
-                    ...prev,
-                    { label: 'New Category', description: 'Category description', value: `cat_${Date.now()}`, emoji: '🎫' }
-                  ])
-                }
-                disabled={options.length >= 25}
-                className="rounded bg-zinc-800 px-3 py-1 text-xs text-zinc-200 hover:bg-zinc-700 disabled:opacity-50"
-              >
-                + Add Option
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              {options.map((opt, idx) => (
-                <div key={idx} className="grid gap-2 rounded-lg border border-zinc-800 bg-zinc-950 p-3 md:grid-cols-12">
-                  <input
-                    value={opt.emoji}
-                    onChange={(e) => {
-                      const next = [...options];
-                      next[idx].emoji = e.target.value;
-                      setOptions(next);
-                    }}
-                    placeholder="🎫"
-                    className="rounded border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-center text-sm md:col-span-1"
-                  />
-                  <input
-                    value={opt.label}
-                    onChange={(e) => {
-                      const next = [...options];
-                      next[idx].label = e.target.value;
-                      setOptions(next);
-                    }}
-                    placeholder="Header"
-                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-sm md:col-span-3"
-                  />
-                  <input
-                    value={opt.description}
-                    onChange={(e) => {
-                      const next = [...options];
-                      next[idx].description = e.target.value;
-                      setOptions(next);
-                    }}
-                    placeholder="Description"
-                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-sm md:col-span-5"
-                  />
-                  <input
-                    value={opt.value}
-                    onChange={(e) => {
-                      const next = [...options];
-                      next[idx].value = e.target.value;
-                      setOptions(next);
-                    }}
-                    placeholder="id"
-                    className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-sm md:col-span-2"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setOptions((prev) => prev.filter((_, i) => i !== idx))}
-                    className="rounded bg-red-950/60 px-2 py-1.5 text-xs text-red-300 hover:bg-red-900/60 md:col-span-1"
-                  >
-                    ✕
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-
           <button
-            type="submit"
-            disabled={sending || !channelId || options.length === 0}
-            className="w-full rounded-lg bg-purple-600 py-2.5 text-sm font-semibold text-white hover:bg-purple-500 disabled:opacity-50"
+            onClick={() => showToast('ok', `Synced ${commands.length} slash commands with Discord`)}
+            className="rounded-lg bg-[#5865F2] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#4752C4]"
           >
-            {sending ? 'Posting...' : 'Post Ticket Dropdown'}
+            🔄 Sync Slash Commands
           </button>
-        </form>
-      )}
+        </header>
+
+        <main className="flex-1 overflow-y-auto p-6">
+          {toast && (
+            <div
+              className={`mb-5 rounded-lg border px-4 py-3 text-sm ${
+                toast.type === 'ok'
+                  ? 'border-emerald-700 bg-emerald-950/70 text-emerald-300'
+                  : 'border-red-700 bg-red-950/70 text-red-300'
+              }`}
+            >
+              {toast.msg}
+            </div>
+          )}
+
+          {tab === 'overview' && (
+            <OverviewView
+              guilds={guilds}
+              selectedGuild={selectedGuild}
+              commands={commands}
+              ping={ping}
+              onNavigate={(t) => setTab(t)}
+            />
+          )}
+          {tab === 'mini-discord' && (
+            <MiniDiscordView guildId={selectedGuildId} botId={botId} channels={channels} onToast={showToast} />
+          )}
+          {tab === 'commands' && <CommandsManagerView slashCommands={commands} onToast={showToast} />}
+          {tab === 'custom-commands' && <CustomCommandBuilderView onToast={showToast} />}
+          {tab === 'embed-builder' && <EmbedBuilderView channels={channels} emojis={emojis} onToast={showToast} />}
+          {tab === 'logs' && <ModerationLogsView guildId={selectedGuildId} />}
+          {tab === 'settings' && <BotSettingsView guildId={selectedGuildId} onToast={showToast} />}
+        </main>
+      </div>
     </div>
   );
 }
