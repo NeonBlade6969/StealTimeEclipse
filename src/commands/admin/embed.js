@@ -9,8 +9,11 @@ function parseColor(input) {
     return parseInt(clean, 16);
 }
 
-function resolveEmojis(text, guild) {
+async function resolveEmojis(text, guild) {
     if (!text || !guild) return text;
+    if (guild.emojis.cache.size === 0) {
+        await guild.emojis.fetch().catch(() => {});
+    }
     return text.replace(/(?<!<a?):([a-zA-Z0-9_]+):(?!\d+>)/g, (match, name) => {
         const emoji = guild.emojis.cache.find((e) => e.name.toLowerCase() === name.toLowerCase());
         return emoji ? emoji.toString() : match;
@@ -37,8 +40,8 @@ module.exports = {
             return interaction.reply({ embeds: [errorEmbed('You need the **Manage Messages** permission to use this command.')], ephemeral: true });
         }
 
-        const title = resolveEmojis(interaction.options.getString('title', true), interaction.guild);
-        const description = resolveEmojis(interaction.options.getString('description', true), interaction.guild);
+        const title = await resolveEmojis(interaction.options.getString('title', true), interaction.guild);
+        const description = await resolveEmojis(interaction.options.getString('description', true), interaction.guild);
         const color = parseColor(interaction.options.getString('color'));
         const footer = interaction.options.getString('footer');
         const channel = interaction.options.getChannel('channel') || interaction.channel;
@@ -69,8 +72,8 @@ module.exports = {
         }
 
         const parts = rawContent.split('|').map((p) => p.trim());
-        const title = resolveEmojis(parts[0], message.guild);
-        const description = resolveEmojis(parts[1], message.guild);
+        const title = await resolveEmojis(parts[0], message.guild);
+        const description = await resolveEmojis(parts[1], message.guild);
         const color = parseColor(parts[2]);
 
         if (!title || !description) {
