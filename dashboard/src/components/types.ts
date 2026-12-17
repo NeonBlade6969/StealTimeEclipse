@@ -1,9 +1,15 @@
 export type NavTab =
   | 'overview'
   | 'mini-discord'
+  | 'eclipser'
   | 'commands'
   | 'custom-commands'
   | 'embed-builder'
+  | 'tickets-staff'
+  | 'moderation-automod'
+  | 'roblox'
+  | 'self-roles'
+  | 'scheduler'
   | 'logs'
   | 'settings';
 
@@ -26,6 +32,13 @@ export interface EmojiInfo {
   id: string;
   name: string;
   animated?: boolean;
+}
+
+export interface RoleInfo {
+  id: string;
+  name: string;
+  color: number;
+  position: number;
 }
 
 export interface SlashCommandInfo {
