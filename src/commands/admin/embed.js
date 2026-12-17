@@ -50,17 +50,17 @@ module.exports = {
         }
 
         let targetChannel = message.channel;
-        let rawArgs = args;
+        let rawContent = message.content.replace(/^\S+\s*/, '');
 
         if (args[0]) {
             const maybeChannelId = args[0].replace(/[<#>]/g, '');
             if (/^\d{17,20}$/.test(maybeChannelId) && message.guild.channels.cache.has(maybeChannelId)) {
                 targetChannel = message.guild.channels.cache.get(maybeChannelId);
-                rawArgs = args.slice(1);
+                rawContent = rawContent.replace(/^<#\d{17,20}>\s*/, '');
             }
         }
 
-        const parts = rawArgs.join(' ').split('|').map((p) => p.trim());
+        const parts = rawContent.split('|').map((p) => p.trim());
         const title = parts[0];
         const description = parts[1];
         const color = parseColor(parts[2]);
