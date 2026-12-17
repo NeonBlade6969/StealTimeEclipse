@@ -5,7 +5,10 @@ const {
     ButtonBuilder,
     ButtonStyle,
     StringSelectMenuBuilder,
-    StringSelectMenuOptionBuilder
+    StringSelectMenuOptionBuilder,
+    ModalBuilder,
+    TextInputBuilder,
+    TextInputStyle
 } = require('discord.js');
 const { readJson, writeJson } = require('./storage');
 const { createEmbed, errorEmbed, successEmbed } = require('./embeds');
@@ -113,6 +116,286 @@ async function sendTicketPanel(channel, name, description) {
     );
 
     return channel.send({ embeds: [embed], components: [row] });
+}
+
+const TICKET_REVIEW_CHANNEL_ID = '1583127236540633232';
+
+const MODAL_CONFIGS = {
+    staff_app: {
+        title: 'Staff Application',
+        fields: [
+            { id: 'name', label: 'Your Name & Age', style: TextInputStyle.Short, required: true },
+            { id: 'discord_user', label: 'Your Discord Username', style: TextInputStyle.Short, required: true },
+            { id: 'reason', label: 'Why should you be Staff?', style: TextInputStyle.Paragraph, required: true },
+            { id: 'extra', label: 'Previous Staff Experience', style: TextInputStyle.Paragraph, required: false }
+        ]
+    },
+    partner_app: {
+        title: 'Partner Application',
+        fields: [
+            { id: 'name', label: 'Your Name / Channel Name', style: TextInputStyle.Short, required: true },
+            { id: 'discord_user', label: 'Your Discord Username', style: TextInputStyle.Short, required: true },
+            { id: 'extra', label: 'Platform & Channel Link', style: TextInputStyle.Short, required: true },
+            { id: 'reason', label: 'Why should you be a Partner? (Stats)', style: TextInputStyle.Paragraph, required: true }
+        ]
+    },
+    tester_app: {
+        title: 'Tester Application',
+        fields: [
+            { id: 'name', label: 'Your Name & Roblox Username', style: TextInputStyle.Short, required: true },
+            { id: 'discord_user', label: 'Your Discord Username', style: TextInputStyle.Short, required: true },
+            { id: 'extra', label: 'Device(s) & Availability', style: TextInputStyle.Short, required: true },
+            { id: 'reason', label: 'Why should you be a Tester?', style: TextInputStyle.Paragraph, required: true }
+        ]
+    },
+    bug_report: {
+        title: 'Bug Report',
+        fields: [
+            { id: 'name', label: 'Your Name / Roblox Username', style: TextInputStyle.Short, required: true },
+            { id: 'discord_user', label: 'Your Discord Username', style: TextInputStyle.Short, required: true },
+            { id: 'reason', label: 'Describe the Bug & Steps to Reproduce', style: TextInputStyle.Paragraph, required: true },
+            { id: 'extra', label: 'Expected vs Actual Behavior', style: TextInputStyle.Paragraph, required: false }
+        ]
+    },
+    support: {
+        title: 'Support Request',
+        fields: [
+            { id: 'name', label: 'Your Name', style: TextInputStyle.Short, required: true },
+            { id: 'discord_user', label: 'Your Discord Username', style: TextInputStyle.Short, required: true },
+            { id: 'reason', label: 'How can we help you?', style: TextInputStyle.Paragraph, required: true }
+        ]
+    }
+};
+
+async function handleShowTicketModal(interaction, ticketType) {
+    if (isTicketBlacklisted(interaction.guild.id, interaction.user.id)) {
+        return interaction.reply({
+            embeds: [errorEmbed('You are blacklisted from submitting tickets.')],
+            ephemeral: true
+        });
+    }
+
+    const cfg = MODAL_CONFIGS[ticketType] || MODAL_CONFIGS.support;
+    const modal = new ModalBuilder()
+        .setCustomId(`ticket_modal:${ticketType}`)
+        .setTitle(cfg.title);
+
+    for (const f of cfg.fields) {
+        const input = new TextInputBuilder()
+            .setCustomId(f.id)
+            .setLabel(f.label)
+            .setStyle(f.style)
+            .setRequired(f.required);
+        modal.addComponents(new ActionRowBuilder().addComponents(input));
+    }
+
+    return interaction.showModal(modal);
+}
+
+async function handleTicketModalSubmit(interaction) {
+    const ticketType = interaction.customId.split(':')[1] || 'support';
+    const cfg = MODAL_CONFIGS[ticketType] || MODAL_CONFIGS.support;
+    const cat = TICKET_CATEGORIES.find((c) => c.value === ticketType);
+
+    const nameVal = interaction.fields.getTextInputValue('name');
+    const discordVal = interaction.fields.getTextInputValue('discord_user');
+    const reasonVal = interaction.fields.getTextInputValue('reason');
+    let extraVal = '';
+    try {
+        extraVal = interaction.fields.getTextInputValue('extra');
+    } catch {
+        extraVal = '';
+    }
+
+    const reviewChannel =
+        interaction.guild.channels.cache.get(TICKET_REVIEW_CHANNEL_ID) ||
+        (await interaction.guild.channels.fetch(TICKET_REVIEW_CHANNEL_ID).catch(() => null));
+
+    if (!reviewChannel) {
+        return interaction.reply({
+            embeds: [errorEmbed('Review channel not found. Please contact an administrator.')],
+            ephemeral: true
+        });
+    }
+
+    const fields = [
+        { name: 'Applicant', value: `${interaction.user} (${interaction.user.id})`, inline: true },
+        { name: 'Category', value: `${cat ? `${cat.emoji} ` : ''}${cfg.title}`, inline: true },
+        { name: 'Name', value: nameVal, inline: true },
+        { name: 'Discord Username', value: discordVal, inline: true },
+        { name: cfg.fields.find((f) => f.id === 'reason')?.label || 'Details', value: reasonVal.slice(0, 1024), inline: false }
+    ];
+
+    if (extraVal) {
+        fields.push({
+            name: cfg.fields.find((f) => f.id === 'extra')?.label || 'Additional Info',
+            value: extraVal.slice(0, 1024),
+            inline: false
+        });
+    }
+
+    const reviewEmbed = createEmbed({
+        title: `📩 New ${cfg.title}`,
+        description: `Submitted by ${interaction.user}`,
+        color: config.colors.primary,
+        fields
+    });
+
+    const row = new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+            .setCustomId(`ticket_review:accept:${ticketType}:${interaction.user.id}`)
+            .setLabel('Accept')
+            .setStyle(ButtonStyle.Success)
+            .setEmoji('✅'),
+        new ButtonBuilder()
+            .setCustomId(`ticket_review:deny:${ticketType}:${interaction.user.id}`)
+            .setLabel('Deny')
+            .setStyle(ButtonStyle.Danger)
+            .setEmoji('❌'),
+        new ButtonBuilder()
+            .setCustomId(`ticket_review:create:${ticketType}:${interaction.user.id}`)
+            .setLabel('Create a Ticket')
+            .setStyle(ButtonStyle.Primary)
+            .setEmoji('🎫')
+    );
+
+    await reviewChannel.send({ embeds: [reviewEmbed], components: [row] });
+
+    return interaction.reply({
+        embeds: [successEmbed('Submission Received', `Your **${cfg.title}** has been submitted to the staff team!`)],
+        ephemeral: true
+    });
+}
+
+async function handleTicketReviewAction(interaction) {
+    if (!interaction.member.permissions.has(PermissionFlagsBits.ManageMessages)) {
+        return interaction.reply({
+            embeds: [errorEmbed('You need **Manage Messages** permission to review submissions.')],
+            ephemeral: true
+        });
+    }
+
+    const [, action, ticketType, userId] = interaction.customId.split(':');
+    const cfg = MODAL_CONFIGS[ticketType] || MODAL_CONFIGS.support;
+    const oldEmbed = interaction.message.embeds[0];
+
+    if (action === 'accept' || action === 'deny') {
+        const isAccept = action === 'accept';
+        const updatedEmbed = createEmbed({
+            title: `${oldEmbed?.title || cfg.title} — ${isAccept ? 'Accepted ✅' : 'Denied ❌'}`,
+            description: `${oldEmbed?.description || ''}\n\n**Reviewed by:** ${interaction.user}`,
+            color: isAccept ? config.colors.success : config.colors.error,
+            fields: oldEmbed?.fields || []
+        });
+
+        await interaction.update({ embeds: [updatedEmbed], components: [] });
+
+        const targetUser = await interaction.client.users.fetch(userId).catch(() => null);
+        if (targetUser) {
+            await targetUser
+                .send({
+                    embeds: [
+                        createEmbed({
+                            title: `${cfg.title} ${isAccept ? 'Accepted' : 'Denied'}`,
+                            description: isAccept
+                                ? `Good news! Your **${cfg.title}** in **${interaction.guild.name}** has been **accepted** by ${interaction.user}.`
+                                : `Your **${cfg.title}** in **${interaction.guild.name}** was **denied** by ${interaction.user}.`,
+                            color: isAccept ? config.colors.success : config.colors.error
+                        })
+                    ]
+                })
+                .catch(() => {});
+        }
+        return;
+    }
+
+    if (action === 'create') {
+        const panel = getTicketPanel(interaction.guild.id);
+        if (!panel || !panel.categoryId) {
+            return interaction.reply({
+                embeds: [errorEmbed('Tickets are not configured (`!setuptickets`).')],
+                ephemeral: true
+            });
+        }
+
+        const category = interaction.guild.channels.cache.get(panel.categoryId);
+        if (!category || category.type !== ChannelType.GuildCategory) {
+            return interaction.reply({
+                embeds: [errorEmbed('Configured ticket category no longer exists.')],
+                ephemeral: true
+            });
+        }
+
+        const targetUser = await interaction.client.users.fetch(userId).catch(() => null);
+        const data = getTicketsData();
+        data.panels[interaction.guild.id].count = (data.panels[interaction.guild.id].count || 0) + 1;
+        const ticketNumber = data.panels[interaction.guild.id].count;
+        const cleanUser = (targetUser?.username || 'user').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12) || 'user';
+
+        const ticketChannel = await interaction.guild.channels.create({
+            name: `ticket-${ticketNumber}-${cleanUser}`,
+            type: ChannelType.GuildText,
+            parent: category.id,
+            permissionOverwrites: [
+                { id: interaction.guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
+                {
+                    id: userId,
+                    allow: [
+                        PermissionFlagsBits.ViewChannel,
+                        PermissionFlagsBits.SendMessages,
+                        PermissionFlagsBits.ReadMessageHistory,
+                        PermissionFlagsBits.AttachFiles
+                    ]
+                },
+                {
+                    id: interaction.client.user.id,
+                    allow: [
+                        PermissionFlagsBits.ViewChannel,
+                        PermissionFlagsBits.SendMessages,
+                        PermissionFlagsBits.ManageChannels,
+                        PermissionFlagsBits.ReadMessageHistory
+                    ]
+                }
+            ]
+        });
+
+        data.active[ticketChannel.id] = {
+            guildId: interaction.guild.id,
+            ownerId: userId,
+            ticketNumber,
+            claimedBy: interaction.user.id,
+            priority: 'normal',
+            createdAt: Date.now()
+        };
+        saveTicketsData(data);
+
+        const controls = new ActionRowBuilder().addComponents(
+            new ButtonBuilder().setCustomId('ticket_claim').setLabel('Claim Ticket').setStyle(ButtonStyle.Secondary).setEmoji('🙋'),
+            new ButtonBuilder().setCustomId('ticket_close').setLabel('Close Ticket').setStyle(ButtonStyle.Danger).setEmoji('🔒')
+        );
+
+        await ticketChannel.send({
+            content: `<@${userId}> ${interaction.user}`,
+            embeds: [
+                createEmbed({
+                    title: `${cfg.title} — Ticket #${ticketNumber}`,
+                    description: `${interaction.user} opened a ticket to follow up on your **${cfg.title}**.`,
+                    color: config.colors.primary,
+                    fields: oldEmbed?.fields || []
+                })
+            ],
+            components: [controls]
+        });
+
+        const updatedEmbed = createEmbed({
+            title: `${oldEmbed?.title || cfg.title} — Ticket Created 🎫`,
+            description: `${oldEmbed?.description || ''}\n\n**Ticket:** ${ticketChannel} (created by ${interaction.user})`,
+            color: config.colors.info,
+            fields: oldEmbed?.fields || []
+        });
+
+        await interaction.update({ embeds: [updatedEmbed], components: [] });
+    }
 }
 
 async function sendTicketDropdownPanel(channel, name, description) {
@@ -334,6 +617,9 @@ module.exports = {
     sendTicketPanel,
     sendTicketDropdownPanel,
     TICKET_CATEGORIES,
+    handleShowTicketModal,
+    handleTicketModalSubmit,
+    handleTicketReviewAction,
     handleCreateTicket,
     claimTicket,
     handleClaimTicket,

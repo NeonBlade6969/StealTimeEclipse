@@ -1,7 +1,14 @@
 const { Events } = require('discord.js');
 const { readJson, writeJson } = require('../utils/storage');
 const { createEmbed, errorEmbed, successEmbed } = require('../utils/embeds');
-const { handleCreateTicket, handleClaimTicket, closeTicketChannel } = require('../utils/tickets');
+const {
+    handleCreateTicket,
+    handleClaimTicket,
+    closeTicketChannel,
+    handleShowTicketModal,
+    handleTicketModalSubmit,
+    handleTicketReviewAction
+} = require('../utils/tickets');
 const { handleGiveawayEnter } = require('../utils/giveaways');
 const config = require('../config');
 
@@ -170,6 +177,8 @@ module.exports = {
                     await handleVerifyButton(interaction);
                 } else if (interaction.customId.startsWith('poll_vote:')) {
                     await handlePollVote(interaction);
+                } else if (interaction.customId.startsWith('ticket_review:')) {
+                    await handleTicketReviewAction(interaction);
                 }
             } catch (error) {
                 console.error(`Error in button ${interaction.customId}:`, error);
@@ -180,10 +189,21 @@ module.exports = {
         if (interaction.isStringSelectMenu()) {
             try {
                 if (interaction.customId === 'ticket_select') {
-                    await handleCreateTicket(interaction, interaction.values[0]);
+                    await handleShowTicketModal(interaction, interaction.values[0]);
                 }
             } catch (error) {
                 console.error(`Error in select menu ${interaction.customId}:`, error);
+            }
+            return;
+        }
+
+        if (interaction.isModalSubmit()) {
+            try {
+                if (interaction.customId.startsWith('ticket_modal:')) {
+                    await handleTicketModalSubmit(interaction);
+                }
+            } catch (error) {
+                console.error(`Error in modal ${interaction.customId}:`, error);
             }
         }
     }
