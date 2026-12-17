@@ -3,7 +3,9 @@ const {
     PermissionFlagsBits,
     ActionRowBuilder,
     ButtonBuilder,
-    ButtonStyle
+    ButtonStyle,
+    StringSelectMenuBuilder,
+    StringSelectMenuOptionBuilder
 } = require('discord.js');
 const { readJson, writeJson } = require('./storage');
 const { createEmbed, errorEmbed, successEmbed } = require('./embeds');
@@ -61,6 +63,39 @@ function setTicketBlacklist(guildId, userId, add) {
     saveTicketsData(data);
 }
 
+const TICKET_CATEGORIES = [
+    {
+        value: 'support',
+        label: 'Support Ticket',
+        description: 'Get help from moderators or administrators.',
+        emoji: '🛠️'
+    },
+    {
+        value: 'bug_report',
+        label: 'Bug Reports',
+        description: 'Create a bug report ticket to report bugs.',
+        emoji: '🐛'
+    },
+    {
+        value: 'tester_app',
+        label: 'Tester Applications',
+        description: 'Apply for being an in-game tester.',
+        emoji: '🧪'
+    },
+    {
+        value: 'staff_app',
+        label: 'Staff Applications',
+        description: 'Apply for being an in-game and Discord Staff.',
+        emoji: '🛡️'
+    },
+    {
+        value: 'partner_app',
+        label: 'Partner Applications',
+        description: 'Apply for being an official content creator for this game.',
+        emoji: '🤝'
+    }
+];
+
 async function sendTicketPanel(channel, name, description) {
     const embed = createEmbed({
         title: name,
@@ -80,7 +115,32 @@ async function sendTicketPanel(channel, name, description) {
     return channel.send({ embeds: [embed], components: [row] });
 }
 
-async function handleCreateTicket(interaction) {
+async function sendTicketDropdownPanel(channel, name, description) {
+    const embed = createEmbed({
+        title: name || 'Create a Ticket',
+        description: description || 'Select a category from the dropdown below to open a ticket.',
+        color: config.colors.primary,
+        footer: `${config.botName} • Ticket System`
+    });
+
+    const select = new StringSelectMenuBuilder()
+        .setCustomId('ticket_select')
+        .setPlaceholder('Select a ticket category...')
+        .addOptions(
+            TICKET_CATEGORIES.map((cat) =>
+                new StringSelectMenuOptionBuilder()
+                    .setLabel(cat.label)
+                    .setDescription(cat.description)
+                    .setValue(cat.value)
+                    .setEmoji(cat.emoji)
+            )
+        );
+
+    const row = new ActionRowBuilder().addComponents(select);
+    return channel.send({ embeds: [embed], components: [row] });
+}
+
+async function handleCreateTicket(interaction, ticketType = null) {
     if (isTicketBlacklisted(interaction.guild.id, interaction.user.id)) {
         return interaction.reply({
             embeds: [errorEmbed('You are blacklisted from creating tickets.')],
@@ -168,13 +228,17 @@ async function handleCreateTicket(interaction) {
     };
     saveTicketsData(data);
 
+    const categoryInfo = ticketType ? TICKET_CATEGORIES.find((c) => c.value === ticketType) : null;
+    const ticketTitle = categoryInfo ? categoryInfo.label : panel.name;
+
     const welcomeEmbed = createEmbed({
-        title: `${panel.name} — Ticket #${ticketNumber}`,
-        description: `Hello ${interaction.user}, welcome to your support ticket!\nPlease describe your issue and a staff member will assist you shortly.`,
+        title: `${ticketTitle} — Ticket #${ticketNumber}`,
+        description: `Hello ${interaction.user}, welcome to your ticket!\nPlease describe your request and a staff member will assist you shortly.`,
         color: config.colors.primary,
         fields: [
             { name: 'Opened By', value: `${interaction.user}`, inline: true },
-            { name: 'Ticket ID', value: `#${ticketNumber}`, inline: true }
+            { name: 'Ticket ID', value: `#${ticketNumber}`, inline: true },
+            ...(categoryInfo ? [{ name: 'Category', value: `${categoryInfo.emoji} ${categoryInfo.label}`, inline: true }] : [])
         ]
     });
 
@@ -268,6 +332,8 @@ module.exports = {
     isTicketBlacklisted,
     setTicketBlacklist,
     sendTicketPanel,
+    sendTicketDropdownPanel,
+    TICKET_CATEGORIES,
     handleCreateTicket,
     claimTicket,
     handleClaimTicket,

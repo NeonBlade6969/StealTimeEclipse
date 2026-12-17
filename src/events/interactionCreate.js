@@ -174,6 +174,17 @@ module.exports = {
             } catch (error) {
                 console.error(`Error in button ${interaction.customId}:`, error);
             }
+            return;
+        }
+
+        if (interaction.isStringSelectMenu()) {
+            try {
+                if (interaction.customId === 'ticket_select') {
+                    await handleCreateTicket(interaction, interaction.values[0]);
+                }
+            } catch (error) {
+                console.error(`Error in select menu ${interaction.customId}:`, error);
+            }
         }
     }
 };
