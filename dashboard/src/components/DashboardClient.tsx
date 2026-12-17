@@ -70,7 +70,7 @@ export default function DashboardClient({ user }: { user: SessionUser }) {
   const selectedGuild = guilds.find((g) => g.id === selectedGuildId) || null;
 
   return (
-    <div className="flex min-h-screen bg-[#1e1f22] text-zinc-100">
+    <div className="flex h-screen overflow-hidden bg-[#1e1f22] text-zinc-100">
       <aside className="flex w-64 shrink-0 flex-col border-r border-[#111214] bg-[#2b2d31] p-4">
         <div className="mb-4">
           <p className="text-xs font-bold uppercase tracking-wider text-zinc-400">Server</p>
@@ -122,8 +122,8 @@ export default function DashboardClient({ user }: { user: SessionUser }) {
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col bg-[#313338]">
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#1e1f22] bg-[#2b2d31] px-6 py-3.5">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#313338]">
+        <header className="flex shrink-0 flex-wrap items-center justify-between gap-4 border-b border-[#1e1f22] bg-[#2b2d31]/90 px-6 py-3.5 backdrop-blur">
           <div className="flex items-center gap-4 text-sm">
             <span className="flex items-center gap-2 font-medium text-white">
               <span className={`h-2.5 w-2.5 rounded-full ${online ? 'bg-emerald-500' : 'bg-red-500'}`} />
@@ -140,7 +140,7 @@ export default function DashboardClient({ user }: { user: SessionUser }) {
           </button>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-6">
+        <main className="min-h-0 flex-1 overflow-y-auto p-6">
           {toast && (
             <div
               className={`mb-5 rounded-lg border px-4 py-3 text-sm ${

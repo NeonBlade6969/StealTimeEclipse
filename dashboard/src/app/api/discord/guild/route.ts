@@ -20,7 +20,7 @@ export async function GET() {
     ]);
 
     const textChannels = channels
-      .filter((c) => c.type === 0 || c.type === 5)
+      .filter((c) => c.type === 0 || c.type === 2 || c.type === 4 || c.type === 5 || c.type === 13)
       .sort((a, b) => a.position - b.position);
 
     return NextResponse.json({ channels: textChannels, emojis });
